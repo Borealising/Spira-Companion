@@ -196,8 +196,9 @@ struct Module {
     uint8_t combat[0x5200]{};
     uint8_t display[0x140]{}, event[32]{};
     bool close_during_copy = false;
+    bool change_event_during_copy = false;
     uint64_t base = 0x100000000ULL;
-    unsigned data_reads = 0;
+    unsigned data_reads = 0, page_reads = 0;
     size_t transferred = 0;
     bool loaded = true;
     uint64_t writable() const { return base + 0x1246000; }
@@ -212,14 +213,20 @@ struct Module {
         std::memset(event, 0, sizeof event);
         display[0] = 1;
         display[0x48] = event[28] = 2;
+        display[0x4c] = 0x20;
+        display[0x88] = display[0x8c] = 1;
+        event[1] = event[3] = 1;
         for (unsigned at : {0u, 8u, 0x28u, 0x30u, 0x58u, 0x60u})
             std::memcpy(display + 0xd8 + at, &address, 8);
+        std::memcpy(event + 8, &address, 8);
         std::memcpy(event+16, &address, 8);
     }
-    uint64_t subtitle(size_t pos, uint8_t speaker) {
+    uint64_t subtitle(size_t pos, uint8_t speaker = 0xff) {
         assert(pos + 512 <= sizeof g.data);
         auto* p = g.data + pos;
-        *p++ = 0x13; *p++ = uint8_t(0x30 + speaker); *p++ = 3;
+        if (speaker != 0xff) {
+            *p++ = 0x13; *p++ = uint8_t(0x30 + speaker); *p++ = 3;
+        }
         for (auto line : {"A sample sentence.", "Future information."}) {
             for (auto s = line; *s; ++s)
                 *p++ = uint8_t((*s == ' ' || *s == '.') ? *s+0x1a : *s+0x0f);
@@ -271,7 +278,11 @@ struct Module {
             std::memcpy(dst, event, n);
             return true;
         }
-        if (n == 512 && close_during_copy) display[0] = 0;
+        if (n == 512) {
+            ++page_reads;
+            if (close_during_copy) display[0] = 0;
+            if (change_event_during_copy) event[8] ^= 8;
+        }
         std::memset(dst, 0, n);
         const auto left = std::max(a, encounter());
         const auto right = std::min(a + n, encounter() + sizeof(combat));
@@ -422,6 +433,7 @@ void selected_subtitle() {
     m.attach(reader, f);
     const auto a = m.subtitle(0x9400, 1);
     const auto b = m.subtitle(0x9600, 2);
+    const auto unnamed = m.subtitle(0x9800);
     auto config = [&](unsigned bits){ Guest::put(m.g.data + Guest::purse - 8, bits); };
     auto sample = [&](){
         assert(reader.sample(m.api, f));
@@ -431,6 +443,45 @@ void selected_subtitle() {
     m.select_page(a);
     assert(!sample() && sample());
     assert(!std::strcmp(f.line.text, "A sample sentence.") && !std::strcmp(f.line.speaker, "Rikku"));
+    // The next ordinary page can have bit 14 set in display +0x4c.
+    m.select_page(unnamed);
+    m.display[0x4d] = 0x40;
+    m.display[0x59] = 0x40;
+    assert(!sample());
+    m.display[0x8c] = 3;
+    m.transferred = 0;
+    assert(sample() && !*f.line.speaker && !std::strcmp(f.line.text, "A sample sentence."));
+    assert(m.transferred < 1900);
+    m.select_page(b);
+    m.display[0x4d] = 0x40;
+    assert(!sample() && sample() && !std::strcmp(f.line.speaker, "Paine"));
+    // A fresh event can open one sample after its cursors change.
+    m.select_page(a);
+    m.display[0x59] = 0x40;
+    m.event[28] = 1;
+    const auto reads = m.page_reads;
+    assert(!sample());
+    m.event[28] = 2;
+    assert(!sample() && m.page_reads == reads);
+    assert(sample() && !std::strcmp(f.line.speaker, "Rikku"));
+    m.select_page(b);
+    m.event[28] = 1;
+    assert(!sample() && !sample());
+    m.event[28] = 2;
+    assert(!sample() && !sample()); // The pending selection expires after one tick.
+    m.select_page(a);
+    m.event[28] = 1;
+    assert(!sample());
+    m.event[28] = 2;
+    config(0);
+    assert(!sample());
+    config(0x220);
+    assert(!sample() && !sample()); // No replay after a settings change.
+    m.g.data[0x9800] = 4; // Unsupported control before the page text.
+    m.select_page(unnamed);
+    assert(!sample() && !sample());
+    m.select_page(a);
+    assert(!sample() && sample());
     m.owner(m.encounter());
     assert(!sample());
     m.owner(0);
@@ -450,17 +501,45 @@ void selected_subtitle() {
     assert(!sample());
     m.close_during_copy = false;
     m.select_page(a);
-    m.display[0x4d] |= 0x40;
-    assert(!sample() && !sample());
-    m.select_page(b);
-    m.event[28] = 0;
-    assert(!sample() && !sample());
+    assert(!sample());
+    m.change_event_during_copy = true;
+    assert(!sample());
+    m.change_event_during_copy = false;
     m.select_page(a);
-    m.display[0x48] = 0;
-    assert(!sample() && !sample());
+    assert(!sample() && !sample()); // Restoring a stale event cannot restart it.
     m.select_page(b);
-    m.display[0] = 0;
+    assert(!sample() && sample());
+
+    // Present a fresh page for every denied control, then verify recovery.
+    auto reject = [&](auto alter) {
+        m.select_page(a);
+        alter();
+        const auto before = m.page_reads;
+        assert(!sample() && !sample());
+        assert(m.page_reads == before);
+        m.select_page(b);
+        assert(!sample() && sample());
+    };
+    reject([&]{ m.event[8] ^= 8; });
+    for (unsigned at : {1u, 3u}) {
+        reject([&]{ m.event[at] = 0; });
+        reject([&]{ m.event[at] |= 0x40; });
+    }
+    reject([&]{ m.event[28] = 0; });
+    reject([&]{ m.event[29] = 1; });
+    reject([&]{ m.display[0x48] = 0; });
+    reject([&]{ m.display[0x49] = 1; });
+    reject([&]{ m.display[0x88] = 0xff; });
+    reject([&]{ m.display[0x8c] = 0; });
+    reject([&]{ m.display[0x8c] = 2; });
+    reject([&]{ m.display[0] = 0; });
+    m.select_page(a);
+    m.event[3] = 0;
     assert(!sample() && !sample());
+    m.event[3] = 1;
+    assert(!sample() && !sample()); // A marker alone cannot select a page.
+    m.select_page(b);
+    assert(!sample() && sample());
     for (unsigned delta : {0u, 8u, 0x28u, 0x30u, 0x58u, 0x60u}) {
         m.select_page(a);
         m.display[0xd8+delta] ^= 8;

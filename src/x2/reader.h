@@ -231,14 +231,14 @@ inline void battle(const EdenDsmodHostApi& host, const Range& range, Address hp,
     f.mode = Mode::Battle;
 }
 
-// The event controller and the three display records can retain a page
+// The event controller and the display window can retain a page
 // after the window closes. Require a fresh selection and a second stable
 // sample before copying that page. A closed or mismatched window ends it.
 class Captions {
     static constexpr Address kDisplay = 0x39390de8, kEvent = 0x38db76a0;
-    struct Selection { Address page = 0; bool open = false; };
+    struct Selection { Address page = 0; uint32_t state = 0; };
     Address seen_ = 0;
-    bool seeded_ = false, active_ = false;
+    bool seeded_ = false, opening_ = false, active_ = false;
     int clock_ = -1;
 
     static bool inspect(const EdenDsmodHostApi& h, const Range& r, Selection& s) {
@@ -250,10 +250,12 @@ class Captions {
         for (unsigned at : offsets)
             if (pointer(panel + 0xd8 + at) != page) return true;
         s.page = page;
-        // Reject the Al Bhed display flag in candidate message controls.
-        // A base string alone can contain letters the player cannot see.
-        const auto style = half(panel + 0x4c) | half(panel + 0x58) | half(event) | half(event+2);
-        s.open = page && panel[0] == 1 && panel[0x48] == 2 && event[28] == 2 && !(style & 0x4000);
+        // Ordinary subtitles can have bit 14 set at both +0x4c and +0x58.
+        // Check the live display and event states instead.
+        if (page && panel[0] == 1 && word(panel + 0x48) == 2 &&
+            panel[0x88] == 1 && (panel[0x8c] == 1 || panel[0x8c] == 3) &&
+            event[1] == 1 && event[3] == 1 && pointer(event + 8) == page)
+            s.state = word(event + 28);
         return true;
     }
 
@@ -267,10 +269,15 @@ public:
         Selection s;
         if (!inspect(h, r, s)) { reset(); return; }
         const bool fresh = seeded_ && s.page && seen_ != s.page;
+        const bool opened = opening_ && seen_ == s.page;
+        const bool enabled = !in_combat && (lineup.settings & 0x200);
+        // A fresh page may spend one sample opening. Require two open
+        // samples even when it advances directly from state 1 to state 2.
+        opening_ = fresh && enabled && s.state == 1;
         seeded_ = true;
         if (s.page) seen_ = s.page;
-        if (!s.open || in_combat || !(lineup.settings & 0x200)) { active_ = false; return; }
-        if (fresh) { active_ = true; return; }
+        if (s.state != 2 || !enabled) { active_ = false; return; }
+        if (fresh || opened) { active_ = true; return; }
         if (!active_) return;
 
         uint8_t data[512];
@@ -290,7 +297,7 @@ public:
         // A change of page, visibility setting or scene can race the copy.
         Selection after;
         uint8_t settings[4], actor[8];
-        if (!inspect(h, r, after) || !after.open || after.page != s.page ||
+        if (!inspect(h, r, after) || after.state != 2 || after.page != s.page ||
             !r.read(h, origin + kConfig, settings, sizeof settings) || word(settings) != lineup.settings ||
             !r.read(h, origin - kOwnerBeforeState, actor, sizeof actor) || pointer(actor)) {
             active_ = false;

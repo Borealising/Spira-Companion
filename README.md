@@ -18,15 +18,15 @@ Choose **X** or **X-2** at the top to browse that game's notes. Tap **Party** to
 ### Spoiler controls
 
 - Story titles, uncollected entries and directions start hidden. Even a completed story checkpoint stays unnamed. An item that the game confirms you own can show its name.
-- Select a row to reveal just that entry. **Reveal list** opens the names for one list. Leaving the list covers it again. Hints always take a separate tap.
-- There are 139 entries for X and 111 for X-2. These are curated checklists. They cover selected goals, with separate progress for each game. The story percentage in X-2 comes from the game and counts different things.
+- Tap a row to select it, then tap **Reveal item name** or **Reveal milestone** at the bottom. Selecting another row covers the previous one. **Reveal list** opens all the names in that list until you leave it or tap **Hide list**. Hints always take a separate tap.
+- There are 139 entries for X and 111 for X-2. The two checklists track selected goals separately. X-2’s story percentage comes directly from the game and is independent of the checkmarks.
 - Automatic checks follow the current game state. X reads learned language volumes. X-2 reads acquired outfits. Manual checks are stored by the companion on this device and may carry across saves. They never change your game or save. The [tracker references](src/tracker/sources.md) contain spoilers.
 
 ### Live data and privacy
 
 Spira samples about five times per second while visible. It reads the game's current combat records because field stats can remain unchanged until a fight ends. X includes the Overdrive gauge. X-2 shows a role when the reader can identify it. The game supplies portraits locally at runtime. A drawn emblem fills the circle if the artwork is unavailable.
 
-The dialogue log holds up to 96 cards per game in memory. Enable English subtitles in the game. Only supported visible pages can enter the log. It can miss a line during a fast skip or while the companion is hidden. Closing the game clears the conversation. No network calls, save edits, game inputs or transcript files are needed during play.
+The dialogue log holds up to 96 cards per game in memory. Enable English subtitles in the game. Spira follows the current subtitle window and skips unsupported pages. It can miss a line during a fast skip or while the companion is hidden. The handling of partially translated Al Bhed text in X-2 is still unverified. To keep conversations off the Party page, open **Dialogue**, turn **Auto open** off, then return to **Party**. Closing the game clears the conversation. No network calls, save edits, game inputs or transcript files are needed during play.
 
 ## Build and install
 

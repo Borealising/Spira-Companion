@@ -40,20 +40,29 @@ forms and captured creatures retain their field values.
 
 ## Event subtitles
 
-The display and event records can retain a stale page between scenes.
-For the tested X-2 build, one event pointer and six display pointers
-agreed during dialogue. A display-open byte and two independent state
-bytes changed on each new page. The reader requires those open states,
-a fresh page selection and a second stable sample. It rechecks the
-selection, settings and combat allocation after copying up to 512 bytes.
-An old page cannot restart when a battle ends.
+The display and event records can retain a page between scenes. The
+reader requires two event pointers and six display pointers to agree,
+with the display open and both event markers active. An event can enter
+state 1 for a single sample as the page changes. The reader allows that
+transition and requires two consecutive samples in state 2 before copying
+up to 512 bytes. It rechecks the selection, settings and combat allocation
+after the copy. A battle ending or a marker returning cannot restart a
+stale page.
+
+On the handheld, ordinary subtitles could set bit 14 in either display
+word at `+0x4c` or `+0x58`. The latter varied across runs of the same scene.
+Treating those bits as language flags hid visible dialogue. The reader
+checks the display state at `+0x48` and markers at `+0x88` and `+0x8c`.
+A host replay of observed window transitions using synthetic text accepted
+all seven page changes across one encounter and none during combat.
 
 The [shared Western decoder](../x/README.md) handles one terminated page.
 The reader respects subtitle and speaker-name settings. It resolves name
 tokens only for active party members. Unsupported controls, incomplete
-pages and very brief lines may leave gaps. The same language flag used
-in X is screened in candidate X-2 controls. Its exact position in X-2
-still needs verification on an Al Bhed exchange.
+pages and very brief lines may leave gaps. The two active event markers
+exclude bit 14 in the corresponding event fields. The location of the
+Al Bhed flag in X-2 remains unverified. The companion may show letters
+that the game would hide or transform.
 
 The synthetic host measured 1,005 bytes copied per steady field sample,
 1,193 during a three-character battle and 1,881 during dialogue. The
@@ -85,9 +94,11 @@ project root with a C++17 compiler. The fixture creates synthetic records in
 memory. The test checks the roster and tracker order, failed reads, overflow,
 duplicate slots, build mismatches, module unload, title-screen
 data, combat damage, knockouts, moved battle allocations, a changed owner
-during a read and a live HP change. Subtitle cases include disabled settings,
-stale pages, a later page in the same buffer, inconsistent pointers, speaker
-visibility and a closing window.
+during a read and a live HP change. Subtitle cases cover all four observed
+bit combinations, opening transitions, disabled settings, stale pages,
+a later page in the same buffer, unsupported text controls, inconsistent
+pointers, speaker visibility and changes during the copy.
+An invalid window or event state must suppress the page read itself.
 
 ```sh
 c++ -std=c++17 -fno-exceptions -fno-rtti -O2 -Wall -Wextra -Werror \
