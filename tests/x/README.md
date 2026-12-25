@@ -98,6 +98,11 @@ name row. Inactive windows and choices stay hidden. The reader skips Al Bhed
 pages because the raw English text could reveal letters the player has yet to
 learn. A successful caption needs at most six extra reads totaling 924 bytes.
 
+On the AYN Thor, the release package matched the five visible subtitle
+bodies sampled after loading an early save. The history held exactly
+five cards. Earlier reached the first three cards, and the party panel
+returned automatically for battle.
+
 - Fahrenheit documents [control widths](https://github.com/fahrenheit-crew/fahrenheit/blob/c649d2906c51db5f647f0d63c33a7e1bafea777c/src/core/encoding.cs#L724-L752)
   and [Western character indexing](https://github.com/fahrenheit-crew/fahrenheit/blob/c649d2906c51db5f647f0d63c33a7e1bafea777c/src/core/encoding.cs#L340-L368).
   Its [language selection](https://github.com/fahrenheit-crew/fahrenheit/blob/c649d2906c51db5f647f0d63c33a7e1bafea777c/src/core/lang.cs#L222-L235)

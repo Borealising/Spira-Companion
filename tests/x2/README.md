@@ -56,6 +56,11 @@ checks the display state at `+0x48` and markers at `+0x88` and `+0x8c`.
 A host replay of observed window transitions using synthetic text accepted
 all seven page changes across one encounter and none during combat.
 
+On the AYN Thor running 0.1.0, paired OCR of both screens matched all
+seven subtitle bodies, four before combat and three after. History held
+exactly seven entries. Earlier reached every card. Dialogue opened
+automatically and returned to Party when the conversation ended.
+
 The [shared Western decoder](../x/README.md) handles one terminated page.
 The reader respects subtitle and speaker-name settings. It resolves name
 tokens only for active party members. Unsupported controls, incomplete
@@ -79,7 +84,11 @@ periodic story check adds up to 16 KiB and a four-byte count.
   describes an additional set of maximums.
 - Farplane corroborates the [row stride and relative HP and MP locations](https://github.com/topher-au/Farplane/blob/943b2c77cee47e06237a99286dd207480b561183/FFX2/Offsets.cs#L11-L57).
 - Fahrenheit lists the [X-2 subtitle and name settings](https://github.com/fahrenheit-crew/fahrenheit/blob/c649d2906c51db5f647f0d63c33a7e1bafea777c/src/core/ffx2/savedata.cs#L352-L368).
-  FFXDataParser documents the [Al Bhed flag in X](https://github.com/Karifean/FFXDataParser/blob/f688c3d1f39819e7f9a4c80f8fa4407363b83bb8/src/main/java/atel/model/ScriptConstants.java#L394-L395).
+  Its [32-bit X event window](https://github.com/fahrenheit-crew/fahrenheit/blob/c649d2906c51db5f647f0d63c33a7e1bafea777c/src/core/ffx/meswin.cs#L8-L16)
+  has a pair of pointers and a status field. Widening the pointers would
+  place those fields at the offsets observed in X-2. This comparison and
+  FFXDataParser’s [Al Bhed flag in X](https://github.com/Karifean/FFXDataParser/blob/f688c3d1f39819e7f9a4c80f8fa4407363b83bb8/src/main/java/atel/model/ScriptConstants.java#L394-L395)
+  do not establish a language flag location in X-2.
 - The [inventory ID order](https://github.com/Lucasifium/universal-save-editor/blob/69d0d0f501a31ec9e8914739f80b96f8f897529e/src/fmt/ffx2_tables.rs#L275-L296)
   maps to bits 0 through 18 of the tracker’s dressphere group.
 - [Fahrenheit’s flag fields](https://github.com/fahrenheit-crew/fahrenheit/blob/c649d2906c51db5f647f0d63c33a7e1bafea777c/src/core/ffx2/savedata.cs#L216-L236),
