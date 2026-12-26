@@ -18,7 +18,7 @@ struct Guest {
     EdenDsmodHostApi api{};
     unsigned reads = 0, writes = 0, outside = 0;
     size_t transferred = 0;
-    uint64_t unavailable = 0;
+    uint64_t unavailable = 0, change_after_read = 0;
 
     static void put(uint8_t* p, uint32_t n) {
         for (unsigned i = 0; i < 4; ++i) p[i] = static_cast<uint8_t>(n >> (i * 8));
@@ -41,6 +41,10 @@ struct Guest {
             if (g.unavailable >= a && g.unavailable-a < n) return 0;
             g.transferred += n;
             std::memcpy(dst, g.data+(a-base), n);
+            if (g.change_after_read && g.change_after_read >= a && g.change_after_read < a + n) {
+                g.data[g.change_after_read-base] ^= 1;
+                g.change_after_read = 0;
+            }
             return 1;
         };
         api.write_memory = [](void* u, uint64_t, const void*, size_t) -> EdenDsmodBool {
@@ -152,6 +156,99 @@ void party_membership() {
     g.actor(1)[16] = 1;
     slots[0] = slots[1] = slots[2] = 0xff;
     assert(!g.decode(f));
+}
+
+void bag_and_accessories() {
+    Guest g;
+    Frame f;
+    constexpr auto origin = Guest::first_hp - 0x81cc;
+    auto* data = g.data + origin;
+    auto half = [](uint8_t* p, unsigned v) {
+        p[0] = uint8_t(v);
+        p[1] = uint8_t(v >> 8);
+    };
+    const auto sample = [&]() {
+        return x2::detail::party(g.api, {Guest::base, Guest::base + sizeof g.data},
+                                 Guest::base + Guest::first_hp, f, nullptr, true);
+    };
+    const auto& pack = f.loadout;
+    half(data + 0x7940 + 510, 0x2043);
+    data[0x7b40 + 255] = 2;
+    // Empty positions may retain counts but have no item/accessory tag.
+    half(data + 0x7940 + 4, 0x00ff);
+    data[0x7b40 + 2] = 3;
+    half(data + 0x7c80, 0xffff);
+    data[0x7d80] = 0xff;
+    half(data + 0x7c80 + 254, 0x9000);
+    data[0x7d80 + 127] = 7;
+    half(g.actor(0) + 30, 0x9000);
+    half(g.actor(0) + 32, 0x907f);
+    half(g.actor(1) + 30, 0xff);
+    half(g.actor(1) + 32, 0xffff);
+    half(g.actor(2) + 30, 0x9000);
+    data[0x77e8] = 2;
+    data[0x77e9] = 0;
+    data[0x77ea] = 0xff;
+    assert(g.decode(f) && !pack.items_known && !pack.gear_known);
+    g.transferred = 0;
+    assert(sample() && g.transferred < 3600);
+    assert(pack.items_known && pack.item_count == 1 && pack.items[0].id == 0x2043);
+    assert(pack.items[0].quantity == 2 && pack.gear_known && pack.gear_count == 4);
+    assert(pack.wearers == 7); // Includes a visible but unequipped reserve.
+    assert(pack.gear[0].wearer == 0 && pack.gear[0].id == 0x9000);
+    assert(pack.gear[1].wearer == 1 && pack.gear[1].id == 0x9000);
+    assert(pack.gear[2].wearer == 1 && pack.gear[2].id == 0x907f && pack.gear[2].slot == 1);
+    assert(pack.gear[3].wearer == -1 && pack.gear[3].quantity == 7 && pack.gear[3].slot == 127);
+    assert(pack.gear[3].kind == loadout::Kind::Accessory && !pack.gear[3].slots);
+
+    // The base party ends before the last pair of accessories. A mapping
+    // that includes only that party must not trigger a longer guest read.
+    for (unsigned tail = 28; tail <= 34; ++tail) {
+        const auto hp = Guest::base + Guest::first_hp;
+        assert(x2::detail::party(g.api, {Guest::base, hp + 2 * 0x80 + tail}, hp, f, nullptr, true));
+        assert(pack.items_known && pack.gear_known == (tail == 34));
+        assert(pack.gear_count == (tail == 34 ? 4 : 0));
+    }
+    assert(!g.outside && !g.writes);
+    g.unavailable = Guest::base + Guest::first_hp + 2 * 0x80 + 33;
+    assert(sample() && !pack.gear_known && pack.items_known);
+    g.unavailable = 0;
+
+    // An unjoined record has no visible equipment even with plausible IDs.
+    half(g.actor(1) + 30, 0x9056);
+    assert(sample() && pack.gear_count == 5 && pack.gear[3].wearer == 2);
+    g.actor(1)[16] = 0;
+    assert(sample() && pack.gear_count == 4 && pack.wearers == 3);
+    half(g.actor(0) + 30, 0x9080);
+    assert(sample() && !pack.gear_known && !pack.gear_count && pack.items_known && !pack.wearers);
+    half(g.actor(0) + 30, 0x9000);
+    g.unavailable = Guest::base + origin + 0x7d80;
+    assert(sample() && !pack.gear_known && pack.items_known);
+    g.unavailable = Guest::base + origin + 0x7b40;
+    assert(sample() && !pack.items_known && pack.gear_known);
+    g.unavailable = 0;
+    half(data + 0x7940, 0x2044);
+    data[0x7b40] = 1;
+    assert(sample() && !pack.items_known && !pack.item_count);
+    data[0x7b40] = 0;
+    g.change_after_read = Guest::base + origin + 0x7d80 + 127;
+    assert(sample() && pack.items_known && !pack.gear_known);
+    assert(sample() && pack.gear_known && pack.gear[3].quantity == 6);
+    g.change_after_read = Guest::base + origin + 0x77e8;
+    assert(sample() && !pack.items_known && !pack.gear_known);
+    data[0x77e8] = 2;
+    g.actor(1)[16] = 1;
+    for (unsigned i = 0; i < 3; ++i) {
+        half(g.actor(i) + 30, 0x9000);
+        half(g.actor(i) + 32, 0x907f);
+    }
+    for (unsigned i = 0; i < 128; ++i) {
+        half(data + 0x7c80 + 2 * i, 0x9000 + i);
+        data[0x7d80 + i] = 99;
+    }
+    assert(sample() && pack.gear_known && pack.gear_count == 134);
+    assert(pack.gear[5].wearer == 2 && pack.gear[6].wearer == -1 && pack.gear[133].slot == 127);
+    assert(g.decode(f) && !pack.gear_known && !pack.items_known);
 }
 
 void dressphere_order() {
@@ -676,6 +773,7 @@ void unavailable_memory() {
 
 int main() {
     labels_and_vitals();
+    bag_and_accessories();
     party_membership();
     dressphere_order();
     bad_health_invalidates_the_whole_sample();

@@ -3,6 +3,7 @@ from hashlib import sha256
 from pathlib import Path
 import json
 import re
+import struct
 import zipfile
 
 def check_manifest(meta, panel, groups):
@@ -11,9 +12,18 @@ def check_manifest(meta, panel, groups):
     assert meta['module'] == panel['module'] and panel['requires_module']
     assert meta['module']['build_ids'] == ['1CE9F39DDB8A1A93D95309C346E66D9D00000000000000000000000000000000']
     assert panel['canvas_w'] == 1240 and panel['canvas_h'] == 1080
-    flags = panel['persist_flags']
+    persisted = panel['persist_flags']
+    flags = [k for k in persisted if not k.startswith('spira.atlas.')]
+    memory = {f'spira.atlas.{t}.{w}' for t in (1,2) for w in range(10)}
+    assert len(persisted)==len(set(persisted))==250+len(memory)
+    assert set(persisted)==set(flags)|memory
+    assert panel['enforce_gate']=={'point': 'spira.atlas.sync', 'max': 1}
+    scheduled = {rule['action'] for rule in panel['enforce']}
+    assert scheduled=={'save.'+k for k in memory}
+    for key in memory:
+        assert panel['actions']['save.'+key]=={'kind':'set_value','flag':key,'value':'$'+key}
     assert len(set(flags)) == len(flags) == 250
-    assert set(flags) == set(panel['flags'])
+    assert set(persisted) == set(panel['flags'])
     assert not any(panel['flags'].values())
     assert all(re.fullmatch(r'spira\.[12]\.[0-7]\.[0-5][0-9]', k) for k in flags)
     assert len(panel['pages']) == 1
@@ -24,8 +34,11 @@ def check_manifest(meta, panel, groups):
         assert 0 <= x < x+width <= 1240 and 0 <= y < y+height <= 1080
         assert min(width,height) >= 72, w
         action = panel['actions'][w['on_tap']]
-        assert action['kind'] in ('flag','module')
-    assert {w['on_tap'] for w in widgets} == set(panel['actions'])
+        assert action['kind'] in ('flag','module','view_zoom_step','view_reset')
+        assert w['on_tap'] not in scheduled
+        if action['kind'].startswith('view_'):
+            assert action['view']=='spira-chart' and w['need_bind']=='spira.local'
+    assert {w['on_tap'] for w in widgets} | scheduled == set(panel['actions'])
 
     def at(x,y,status):
         def match(w):
@@ -38,17 +51,89 @@ def check_manifest(meta, panel, groups):
         assert len(hits)<=1, (x,y,hits)
         return hits[0] if hits else {}
 
-    for tab in range(4):
-        hit=at(tab*310+155,1020,{})
+    # A corner-only overlap is enough for one input to match two buttons.
+    # Intersect the complete active rectangles for each independent menu.
+    def disjoint(*bindings, **values):
+        state={'spira.'+key:1 for key in bindings}
+        state.update({'spira.'+key:value for key,value in values.items()})
+        active=[]
+        for widget in widgets:
+            if 'need_bind' in widget and not state.get(widget['need_bind']): continue
+            if 'hide_bind' in widget and not (
+                widget['keep_min']<=state.get(widget['hide_bind'],0)<=widget['keep_max']): continue
+            x,y,w,h=widget['rect']
+            for other in active:
+                a,b,r,t=other['rect']
+                assert x+w<=a or a+r<=x or y+h<=b or b+t<=y, (widget,other)
+            active.append(widget)
+
+    disjoint('loadout','outfit','paged')
+    disjoint('loadout','fight','paged')
+    disjoint('loadout','paged',gearrows=6)
+    disjoint('map','picture','step','open','floor','here','memory','local')
+    disjoint('confirm')
+    disjoint('history','earlier','later')
+    disjoint('waiting')
+    disjoint('overview')
+    disjoint('guide','paged','back',*('note.'+str(i) for i in range(6)),
+             **{'row.'+str(i):10000+i for i in range(6)})
+
+    for tab in range(5):
+        hit=at(tab*248+124,1020,{})
         assert (hit['action'],hit['argument'])==('tab',tab)
     assert at(680,887,{'spira.history':1}) == {}
     assert at(240,890,{'spira.earlier':1})['argument']==-1
     assert at(1050,890,{'spira.later':1})['argument']==0
+    for i in range(8):
+        assert at(201,300+86*i,{'spira.overview':1})==dict(kind='module',action='group',argument=i)
+    for i in range(3):
+        hit=at(171+262*i,201,{'spira.loadout':1,'spira.paged':1})
+        assert hit==dict(kind='module',action='loadout',argument=i)
+    for i in range(2):
+        assert at(187+240*i,294,{'spira.fight':1})['argument']==i
+        assert at(201+586*i,801,{'spira.waiting':1})['action']=='shortcut'
+    for nr in range(7):
+        for i in range(6):
+            hit=at(90,305+89*i,{'spira.gearrows':nr})
+            assert hit==(dict(kind='module',action='gear_row',argument=i) if i<nr else {})
+    outfit=next(w for w in widgets if w.get('on_tap')=='outfit')
+    assert outfit['payload']=='$tap' and outfit['rect']==[43,253,1154,546]
+    for x in (43,170,640,1196):
+        for y in (253,512,798):
+            assert at(x,y,{'spira.outfit':1,'spira.loadout':1,'spira.paged':1})==dict(
+                kind='module',action='outfit',argument='$payload')
+    assert not at(640,799,{'spira.outfit':1})
+    chart=next(w for w in widgets if w.get('id')=='spira-chart')
+    assert chart['type']=='image' and chart['src_bind']==image['src_bind']
+    assert chart['src_hold'] and chart['need_bind']=='spira.picture'
+    assert chart['pan_zoom'] and chart['min_zoom']==1 and chart['max_zoom']==4
+    assert chart['pan_bounds']==[0,0,1,1] and chart['payload']=='$tap'
+    assert chart['rect']==[44,258,1152,564]
+    assert chart['view_reset_bind']=='spira.reset'
+    # Image widgets read src_rect as float[4] and truncate pixel dimensions.
+    def f32(v):
+        return struct.unpack('f',struct.pack('f',v))[0]
+    u,v,r,b=map(f32,chart['src_rect'])
+    assert [int(f32(u*1240)),int(f32(v*1080)),
+            int(f32(f32(r-u)*1240)),int(f32(f32(b-v)*1080))]==chart['rect']
+    status={'spira.'+k:1 for k in ('map','picture','local','here','memory','step','open')}
+    assert at(600,600,status)==dict(kind='module',action='pin',argument='$payload')
+    status['spira.floor']=1
+    for i,x in ((0,116),(1,264),(8,410),(2,548),(3,714)):
+        assert at(x,198,status)==dict(kind='module',action='chart',argument=i)
+    for n,x in enumerate((90,1151)):
+        assert at(x,903,status)['argument']==4+n
+        assert at(422+n*401,660,{'spira.confirm':1})['argument']==6+n
+    assert at(918,876,status)['argument']==1
+    assert at(879,193,status)['factor']==2/3 and at(1138,193,status)['factor']==1.5
+    assert at(1000,199,status)['kind']=='view_reset'
+    assert at(620,620,{})=={} and at(879,193,{'spira.map':1})=={}
     used=set()
     for game,sizes in enumerate(groups,1):
         for g,size in enumerate(sizes):
             for page in range((size+5)//6):
-                status={'spira.guide':1,'spira.paged':int(size>6),'spira.back':int(g!=0)}
+                status={'spira.guide':1,'spira.paged':int(size>6),'spira.back':1}
+                assert at(81,205,status)==dict(kind="module",action="group",argument=-1)
                 assert at(558,200,status)['argument']==0
                 assert at(603,885,status)['argument']==1
                 for row in range(6):
@@ -67,7 +152,7 @@ def check_manifest(meta, panel, groups):
                     assert hit['kind']=='flag' and hit['flag']==f'spira.{game}.{g}.{i:02d}'
                     used.add(hit['flag'])
     assert used==set(flags)
-    print('Manifest actions and all 250 touch bindings passed')
+    print('Five pages, native chart gestures, visit storage and 250 journal bindings passed')
 
 def check_archive(path):
     with zipfile.ZipFile(path) as z:

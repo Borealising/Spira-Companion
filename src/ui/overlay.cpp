@@ -47,9 +47,8 @@ bool overlay(icons::Menu& menu, const EdenDsmodHostApi* host, std::uint32_t* rgb
             drew = true;
         }
     } else if (dst.w * body > 64 * 1024 && dst.w <= src.w) {
-        // A wide header can exceed the per-sprite cache limit. At these
-        // widths each half downsamples independently without needing a tap
-        // across the midpoint. Split the field only, keeping both rules whole.
+        // Split the middle of a wide strip into two cacheable bands. At
+        // these widths each downsamples independently, with both rules whole.
         const int left = dst.w / 2;
         auto half = [&](int sx, int dx, int w) {
             return menu.draw(host, MenuSheet::XFrame,

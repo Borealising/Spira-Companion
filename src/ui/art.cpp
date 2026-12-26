@@ -181,6 +181,22 @@ void emblem(Canvas& c,int x,int y,int r,int type,Color col,int a) {
         ln(-.78,.37,-.78,-.61);
         for(float d:{-.37f,0.f,.37f})dot(d,-.11,.08);
         break;
+    case 14: // Rolled travel log
+        ln(-.48f,-.71f,.49f,-.71f);ln(-.48f,-.71f,-.48f,.4f);ln(.5f,-.38f,.5f,.47f);
+        c.arc(x-.46f*r,y+.4f*r,r*.28f,r*.28f,0,270,.1f*r,col,a);
+        c.arc(x+.51f*r,y-.5f*r,r*.22f,r*.22f,270,540,.1f*r,col,a);
+        c.arc(x+.22f*r,y+.41f*r,r*.28f,r*.28f,0,90,.1f*r,col,a);
+        ln(-.46f,.69f,.23f,.69f);ln(-.29f,-.31f,.15f,-.31f);
+        ln(-.29f,-.08f,.27f,-.08f);ln(-.25f,.14f,.17f,.14f,.07f);
+        break;
+    case 13: // Two opposed compass needles
+        circle(0,0,.79f,.08f);
+        for(float d:{-1.f,1.f}){
+            ln(d*.62f,d*-.66f,d*.23f,d*.21f);
+            ln(d*.62f,d*-.66f,d*-.23f,d*-.21f);
+            ln(0,d*.66f,0,d*.92f);ln(d*.66f,0,d*.91f,0);
+        }
+        dot(0,0,.13f);break;
     default:crest(c,x,y,r,col,a);
     }
 }

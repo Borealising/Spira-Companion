@@ -82,7 +82,7 @@ int main(int argc,char** argv){
     render("primer",j);
     j.act("reveal",1);render("preview-item",j);
     j.act("reveal",1);render("hint",j);
-    j.act("tab",1);j.flags[0][0]=7;j.act("note",3);
+    j.act("tab",2);j.act("group",0);j.flags[0][0]=7;j.act("note",3);
     render("journey",j);
     Frame b;
     b.game=Game::X2;b.mode=Mode::Battle;b.chapter=3;b.gil=58720;b.play_seconds=12937;b.progress_percent=42;b.count=3;
@@ -100,6 +100,86 @@ int main(int argc,char** argv){
     j.act("tab",2);
     render("guide2",j);j.act("group",1);j.act("turn",1);
     render("dress",j);
+    // The two maps use invented travel sequences, with the same two-sample
+    // confirmation as the running companion. Earlier visits start covered.
+    for(bool sequel:{false,true}){
+        Journal panel;
+        auto f=sequel?b:x;
+        f.line={};f.story=365;f.play_seconds=120;
+        auto travel=[&](int room){
+            f.location=room;++f.play_seconds;panel.observe(f);panel.observe(f);
+        };
+        std::string which=sequel?"x2-":"x-";
+        if(sequel)travel(311);else travel(368);
+        panel.act("tab",int(Tab::Map));
+        render(which+"local-first",panel);
+        if(sequel){
+            for(int room:{184,185,186,187,160,161,156,166,167})travel(room);
+        }else{
+            for(int room:{376,371,389,48,49,50,63,19,20,22,21,67,69,17,60,42,17,144})travel(room);
+        }
+        render(which+"local",panel);
+        if(sequel){travel(182);travel(193);travel(182);}
+        panel.act("chart",0);
+        render(which+"world",panel);
+        panel.act("chart",2);
+        f.play_seconds=11;travel(sequel?311:368);
+        panel.act("chart",3);
+        render(which+"past",panel);
+        panel.act("chart",6);
+
+        panel.act("tab",int(Tab::Loadout));
+        auto& bag=f.loadout;
+        bag.item_count=8;bag.items_known=true;bag.gear_known=true;
+        for(int i=0;i<8;++i)bag.items[i]={uint16_t(0x2000+i),uint8_t(32-4*i)};
+        if(!sequel){
+            f.count=3;
+            f.party[2]={b.party[0].name,nullptr,391,490,45,63,54,false};
+        }
+        bag.wearers=7;
+        bag.gear_count=16;
+        for(int i=0;i<bag.gear_count;++i){
+            auto& g=bag.gear[i];
+            g.slot=uint8_t(i);g.quantity=1;
+            if(i<6)g.wearer=int8_t(i/2);
+            if(sequel){
+                g.kind=loadout::Kind::Accessory;
+                g.id=uint16_t(0x9000+i);
+                if(i<6)g.slot=uint8_t(i%2);
+                else g.quantity=uint8_t(1+i%3);
+            }else{
+                constexpr uint8_t id[]={0,2,1};
+                constexpr uint16_t inventory[]={0x5001,0x5010,0x5021,0x503a,0x503e,
+                                                 0x5051,0x5060,0x5078,0x501c,0x5090};
+                const bool armor=i<6?i%2:(i>=11&&i!=14);
+                g.owner=int8_t(i<6?i/2:i<14?0:i-13);
+                g.character=id[g.owner];
+                g.kind=armor?loadout::Kind::Armor:loadout::Kind::Weapon;
+                g.id=i>=6?inventory[i-6]:armor?0x509d:i==2?0x5045:0x5046;
+                g.slots=uint8_t(4-i%3);
+                g.abilities[0]=uint16_t(armor?0x8072:0x8062+i%3);
+                g.abilities[1]=uint16_t(armor?0x8055:0x801e + 4*(i%4));
+            }
+        }
+        panel.observe(f);panel.act("gear_row",2);
+        render(which+"items",panel);
+        panel.act("loadout",1);
+        render(which+"gear",panel);
+        f.mode=Mode::Battle;
+        panel.observe(f);
+        for(int sec=0;sec<18;++sec){
+            ++f.play_seconds;
+            if(sec==5){f.party[0].hp-=65;f.party[1].mp-=4;}
+            if(sec==12){f.party[0].hp+=32;f.party[1].hp-=87;}
+            panel.observe(f);
+        }
+        panel.act("loadout",2);
+        render(which+"report",panel);
+        f.mode=Mode::Field;panel.observe(f);
+        f.mode=Mode::Battle;panel.observe(f);
+        panel.act("fight",1);
+        render(which+"latest",panel);
+    }
     std::sort(elapsed.begin(),elapsed.end());
     std::cout<<"Median redraw "<<elapsed[elapsed.size()/2]<<" ms on this host\n";
 }

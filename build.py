@@ -18,9 +18,9 @@ from tools.manifest import TITLE, PATH, manifest
 ROOT = Path(__file__).resolve().parent
 FLAGS = ['-std=c++17', '-O2', '-fno-exceptions', '-fno-rtti', '-fvisibility=hidden',
          '-Wall', '-Wextra', '-Werror']
-UI = sorted(p.relative_to(ROOT) for d in ('icons', 'ui', 'tracker')
+UI = sorted(p.relative_to(ROOT) for d in ('icons', 'ui', 'tracker', 'atlas', 'loadout')
             for p in (ROOT/'src'/d).glob('*.cpp'))
-VERSION = '0.2.0'
+VERSION = '0.2.1'
 
 def run(cmd):
     subprocess.run([str(x) for x in cmd], check=True)
@@ -29,7 +29,7 @@ def pack(output, filename, data, groups, version, package):
     meta, body = manifest(version, hashlib.sha256(data).hexdigest(), groups)
     meta['name'] = package
     body['name'] = package
-    assert len(body['persist_flags']) == sum(sum(row) for row in groups)
+    assert sum(k.count('.')==3 and k.split('.')[1] in ('1','2') for k in body['persist_flags']) == sum(sum(row) for row in groups)
     contents = {
         'package.json': (json.dumps(meta, indent=1)+'\n').encode(),
         'dualscreen/manifest.json': (json.dumps(body, indent=1)+'\n').encode(),
@@ -85,8 +85,12 @@ def main():
         run([*host,'tests/tracker/test_tracker.cpp','src/tracker/tracker.cpp','-o',tmp/'lists'])
         run([tmp/'lists'])
         check_manifest(*manifest(opts.version, '0'*64, groups),groups)
-        for directory in ('x', 'x2', 'icons'):
+        for directory in ('x', 'x2', 'icons', 'atlas', 'loadout'):
             sources=sorted(Path('src',directory).glob('*.cpp'))
+            if directory=='atlas':
+                sources.append(Path('src/icons/archive.cpp'))
+            if directory=='loadout':
+                sources.extend(sorted(Path('src/icons').glob('*.cpp')))
             for test in sorted(Path('tests',directory).glob('*.cpp')):
                 output=tmp/(directory+'-'+test.stem)
                 run([*host,test,*sources,'-lz','-o',output])

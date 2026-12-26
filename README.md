@@ -1,6 +1,8 @@
 # Spira
 
-A touch companion for **Final Fantasy X / X-2 HD Remaster** on [Peanuts Native](https://github.com/igawa6/peanuts-native). Keep the game on the top screen and use the lower screen for party stats, recent conversations and a spoiler-friendly journal. X uses a blue-grey menu with a contextual HELP strip. X-2 uses a rose menu and colored battle rows.
+A touch companion for **Final Fantasy X / X-2 HD Remaster** on [Peanuts Native](https://github.com/igawa6/peanuts-native). Keep the game on the top screen and use the lower screen for party stats, local maps, equipment, recent conversations and a spoiler-friendly journal. X uses a blue-grey menu with a contextual HELP strip. X-2 uses a rose menu and colored battle rows.
+
+**Development build 0.2.1** adds Map and Loadout for both main adventures. The new features have Mac tests only. The release link and the on-device screenshots below cover the earlier 0.2.0 build.
 
 ## Preview
 
@@ -31,14 +33,38 @@ Spira targets the English Switch collection **1.0.0**, title ID `0100BC300CB4800
 | Page | How to use it |
 | --- | --- |
 | **Party** | See HP, MP, active members and reserves. In combat, HP and MP sit side by side. Each bar shows the latest signed change and the maximum below it. Red means a loss and green means a gain. The number clears after about 2.5 seconds. Use the arrows for a longer party. |
-| **Journey** | Follow numbered milestones. The game can confirm some milestones automatically. Tap a circle to mark a manual entry. |
-| **Collections** | Pick a category, select a row and tap the bottom strip to see its name. Tap again for a hint. The circle toggles the checkmark independently. |
+| **Map** | See the current room when supported. **Region** shows links between visited stops. **World** shows explored regions. **Here** returns to your current location. |
+| **Journal** | Choose **Journey** for milestones or pick one of seven collections. Tap a circle to change a manual checkmark. The lower strip reveals the selected entry and its hint in separate steps. |
+| **Loadout** | Browse **Items**, inspect **Equipment**, or open **Battle report** to review the current and most recent observed fights. |
 | **Dialogue** | Browse the current session with **Earlier**, **Later** and **Latest**. **Auto open** follows new supported subtitles from Party and returns after a pause. During combat the party stays in view. |
 
 Choose **X** or **X-2** at the top to browse that game's notes. Tap **Party** to return to the game in progress. Wait for a save to finish loading or a new game to start before expecting party data.
 
+### Reading a map
+
+Open **Map** as you enter a new place. After two matching observations Spira opens **Local** when the room has a verified layout. The gold arrow follows the player and shows the direction they face. The map stays still as the player turns. A room can remain visible without markers when the game is loading, fighting or between field scenes.
+
+| Symbol | Meaning |
+| --- | --- |
+| Green door | A visible entrance or exit. A known public facility may appear above its door. |
+| Blue person | A character with an enabled interaction. The current interaction target is highlighted in amber. |
+| Blue sphere | A save sphere in this room or through the indicated door. |
+| Awning or bed | A shop or rest point. A marked entrance describes the facility beyond the door. Inside, the counter must have an enabled interaction. |
+
+Tap an icon or use the arrows below the map. A fine line joins a crowded icon to its true position. Pinch or press **+** and **−** to zoom from 1× to 4×. Drag at higher magnification and press **Fit** to see the entire map again.
+
+**Local** uses the current game's own floor geometry. Some areas have several possible floors, hidden paths, event-only scenes or no reliable guide. In those cases the panel keeps the **Region** diagram. The routes there show connections between visited rooms. They cannot tell whether a route is open. A facility symbol on that diagram identifies the room that contains it.
+
+### Inspecting gear and battles
+
+1. Open **Loadout → Equipment** and choose a portrait. Joined reserves have their own portraits. The left panel shows the selected character's two worn slots and vitals.
+2. In X select a weapon or armor slot to see compatible pieces. In X-2 select either accessory slot. The right panel identifies equipped copies separately, even when two characters wear the same accessory.
+3. Switch between **Owned** and **In bag**. Select a piece to read its effects or available slots in the lower strip. These controls only inspect gear. Equip it through the game menu.
+4. In **Battle report**, open **Current** or **Latest**. The panel totals observed HP and MP gains and losses for each member. Changes between samples may cancel out. A partial report marks a gap in the observations. Reports stay in memory and clear when the game session changes.
+
 ### Spoiler controls
 
+- Clouds cover unseen regions. The map records visited places separately for X and X-2. It starts with this run. **Past visits** asks before showing remembered places because those may come from a different save. **This run** covers them again. Loading an earlier clock clears the current route. If two saves look identical to the reader, visits can carry over during a session.
 - Story titles, uncollected entries and directions start hidden. Even a completed story checkpoint stays unnamed. An item that the game confirms you own can show its name.
 - Tap a row to select it, then tap **Reveal item name** or **Reveal milestone** at the bottom. Selecting another row covers the previous one. **Reveal list** opens all the names in that list until you leave it or tap **Hide list**. Hints always take a separate tap.
 - There are 139 entries for X and 111 for X-2. The two checklists track selected goals separately. X-2’s story percentage comes directly from the game and is independent of the checkmarks.
@@ -46,7 +72,7 @@ Choose **X** or **X-2** at the top to browse that game's notes. Tap **Party** to
 
 ### Live data and privacy
 
-Spira samples about five times per second while visible. It reads the game's current combat records because field stats can remain unchanged until a fight ends. X includes the Overdrive gauge. X-2 shows a role when the reader can identify it. Spira reads available portraits, lettering, battle digits and menu graphics locally from the mounted game. When the source is unavailable, it uses drawn emblems, panels and bundled open fonts. The package contains no game artwork.
+Spira samples the party about five times per second while visible. The active Local map can refresh positions at 80 ms intervals. It checks only the current field. Coordinates, headings, people and inventory are never stored in the companion flags. It reads the game's current combat records because field stats can remain unchanged until a fight ends. X includes the Overdrive gauge. X-2 shows a role when the reader can identify it. Spira reads available portraits, lettering, battle digits and menu graphics locally from the mounted game. When the source is unavailable, it uses drawn emblems, panels and bundled open fonts. The package contains no game artwork.
 
 The dialogue log holds up to 96 cards per game in memory. Enable English subtitles in the game. Spira follows the current subtitle window and skips unsupported pages. It can miss a line during a fast skip or while the companion is hidden. The handling of partially translated Al Bhed text in X-2 is still unverified. To keep conversations off the Party page, open **Dialogue**, turn **Auto open** off, then return to **Party**. Closing the game clears the conversation. No network calls, save edits, game inputs or transcript files are needed during play.
 
@@ -65,7 +91,7 @@ python build.py --ndk /path/to/android-ndk
 
 The font setup downloads three pinned, SHA-256-checked typefaces from [Google Fonts](https://github.com/google/fonts). With the dependencies and fonts installed the build runs offline. The previews use invented data and drawn emblems. Both build commands run the host tests. The Android build also checks its exported symbols, manifest and archive.
 
-1. Close the running game. Copy `dist/0100BC300CB48000-Spira-0.2.0.dsmod.zip` to the handheld. Keep the archive zipped.
+1. Close the running game. Copy `dist/0100BC300CB48000-Spira-0.2.1.dsmod.zip` to the handheld. Keep the archive zipped.
 2. In Peanuts Native, go to **Settings → App → Companions → Import a file**. Pick the archive you built.
 3. A local package can run native code. Review the source and trust only a package you recognize. Confirm **I trust this file** and **Install** when prompted.
 4. Launch the built collection. The panel follows the game you choose. See [Peanuts' companion guide](https://github.com/igawa6/peanuts-native/blob/dev/peanuts-docs/players/faq/companions.md) for screen placement and removal.
@@ -74,6 +100,6 @@ If the panel waits through gameplay, check the game version and program, then cl
 
 ## Project notes
 
-This independent project takes inspiration from the [Eden Duo companions](https://github.com/igawa6/eden-duo-companions), especially the conversation history in [Final Fantasy Resonance](https://github.com/igawa6/eden-duo-companions#final-fantasy-resonance). See [changes and test coverage](CHANGELOG.md), [X reader notes](tests/x/README.md), [X-2 reader notes](tests/x2/README.md) and [portrait tests](tests/icons/README.md).
+This independent project takes inspiration from the [Eden Duo companions](https://github.com/igawa6/eden-duo-companions), especially the character selection and conversation history in [Final Fantasy Resonance](https://github.com/igawa6/eden-duo-companions#final-fantasy-resonance). See [changes and test coverage](CHANGELOG.md), [X reader notes](tests/x/README.md), [X-2 reader notes](tests/x2/README.md) [portrait tests](tests/icons/README.md), [equipment notes](tests/loadout/README.md) and [atlas sources](src/atlas/sources.md). The atlas notes contain location spoilers.
 
 The original companion code is licensed under [GNU GPL version 3](LICENSE). The font inputs are distributed under the SIL Open Font License, included for [Barlow Semi Condensed](fonts/barlowsemicondensed/OFL.txt) and [Spectral](fonts/spectral/OFL.txt). The game and its artwork belong to their respective owners. This project contains no game files and has no affiliation with Square Enix or Nintendo.

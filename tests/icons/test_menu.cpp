@@ -147,7 +147,7 @@ void check(Source& file, MenuSheet sheet) {
 
     // Force both slot and pixel-budget eviction, then hit the same sheet again.
     for (int i = 1; i <= 40; ++i) assert(draw(unit, {0, 0, i, 1}));
-    for (int i = 254; i <= 257; ++i) assert(draw(unit, {0, 0, i, i}));
+    for (int i = 254; i <= 261; ++i) assert(draw(unit, {0, 0, i, i}));
     assert(draw({1023, 0, 1, 1}, unit) && pixels[0] == blue && file.calls == calls);
 
     const auto before = pixels;

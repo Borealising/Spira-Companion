@@ -79,7 +79,7 @@ void pages(Game game) {
     f.party[0].name="Scout";
     f.party[0].status="Warrior";
     j.observe(f);
-    j.act("tab",3);
+    j.act("tab",int(Tab::Dialogue));
     auto paint=[&] {
         const auto& pixels=view.paint(j).pixels;
         assert(pixels.size()==W*H);

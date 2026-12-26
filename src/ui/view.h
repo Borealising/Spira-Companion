@@ -4,6 +4,9 @@
 #include "icons/menu.h"
 #include "icons/typeface.h"
 #include "art.h"
+#include "cartography.h"
+#include "room.h"
+#include "loadout/names.h"
 
 namespace spira::ui {
 // This canvas belongs to the asset worker. Only the small state value crosses threads.
@@ -12,6 +15,10 @@ class View {
     icons::Portraits portraits;
     icons::Menu menu;
     icons::Typeface font;
+    spira::loadout::Names gear_names;
+    MapArt map_art;
+    RoomArt room_art;
+    atlas::Markers pins;
     Canvas c;
     Canvas scene;
     Palette p{};
@@ -28,8 +35,12 @@ class View {
     void party(const Journal&,const Host*);
     void waiting(const Journal&,const Host*);
     void dialogue(const Journal&,const Host*);
+    void loadout(const Journal&,const Host*);
+    void report(const Journal&,const Host*);
+    void map(const Journal&,const Host*);
     void member(const Member&,const Recent&,int,int,int,bool,bool,const Host*);
 public:
+    const atlas::Markers& markers()const{return pins;}
     const Canvas& paint(const Journal&,const Host* host=nullptr);
 };
 } // namespace spira::ui

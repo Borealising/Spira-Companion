@@ -1,6 +1,9 @@
 #pragma once
 #include "live.h"
 #include "history.h"
+#include "atlas/chart.h"
+#include "atlas/scene.h"
+#include "loadout.h"
 #include "tracker/tracker.h"
 #include <algorithm>
 #include <array>
@@ -9,7 +12,7 @@
 #include <string>
 
 namespace spira::ui {
-enum class Tab:uint8_t { Party, Journey, Collection, Dialogue };
+enum class Tab:uint8_t { Party, Map, Journal, Loadout, Dialogue };
 constexpr int rows=6;
 constexpr int page_key(bool x2,int g,int page){return 1000+int(x2)*100+10*g+page;}
 inline std::string flag_key(bool x2,int group,int index) {
@@ -52,6 +55,13 @@ struct Journal {
     bool x2=false;
     Tab tab=Tab::Party;
     int list=-1;
+    atlas::Chart charts[2]{atlas::Chart(false),atlas::Chart(true)};
+    atlas::Scene scene;
+    int marker=-1;
+    Loadout loadout;
+    BattleReports reports[2];
+    const atlas::Chart& chart()const{return charts[x2];}
+    atlas::Chart& chart(){return charts[x2];}
     int page[2][tracker::max_groups]{};
     int focus[2][tracker::max_groups]{};
     int party_page=0;
@@ -84,7 +94,7 @@ struct Journal {
     const History& book()const {return books[x2];}
     Game last_seen=Game::Unknown;
 
-    int group() const {return tab==Tab::Journey?0:tab==Tab::Collection?list:-1;}
+    int group() const {return tab==Tab::Journal?list:-1;}
     bool active() const {
         return frame.game==(x2?Game::X2:Game::X) && frame.count>0 && frame.count<=10;
     }
@@ -92,17 +102,31 @@ struct Journal {
         int g=group();
         if(tab==Tab::Party)return active()?1:2;
         if(tab==Tab::Dialogue)return 4;
+        if(tab==Tab::Map)return 5+4*(chart().area()+1)+2*int(chart().inside())+int(chart().confirm);
+        if(tab==Tab::Loadout)return 200+100*loadout.section+loadout.page(*this);
         if(g<0)return 3;
         return page_key(x2,g,page[x2][g]);
     }
     int pages() const {
         if(tab==Tab::Party)return active()?(frame.count+2)/3:1;
+        if(tab==Tab::Loadout)return loadout.pages(*this);
         return group()<0?1:(tracker::group(x2,group()).size+rows-1)/rows;
     }
     int offset() const {
+        if(tab==Tab::Loadout)return loadout.page(*this);
         return tab==Tab::Party?party_page:group()<0?0:page[x2][group()];
     }
     void observe(const Frame& f,bool gap=false){
+        observe_loadout(*this,f,gap);
+        if(f.location!=frame.location||f.game!=frame.game||f.mode==Mode::Battle||
+           (frame.play_seconds>=0&&f.play_seconds<frame.play_seconds)){
+            scene={};
+            marker=-1;
+        }
+        if(frame.game!=Game::Unknown&&frame.game!=f.game)
+            charts[frame.game==Game::X2].detach();
+        if(f.game!=Game::Unknown&&f.count>0&&f.count<=10)
+            charts[f.game==Game::X2].observe(f,gap);
         const bool same_fight=!gap && frame.game==f.game && frame.mode==Mode::Battle &&
                               f.mode==Mode::Battle && frame.location==f.location &&
                               f.play_seconds>=frame.play_seconds && f.play_seconds-frame.play_seconds<=1;
@@ -114,7 +138,10 @@ struct Journal {
         frame=f;
         if(hint_open&&!known(group(),selected()))hint_open=false;
         if(f.game!=Game::Unknown && last_seen!=f.game){
-            if(tab==Tab::Party){x2=f.game==Game::X2;party_page=0;}
+            if(tab==Tab::Party||tab==Tab::Map||tab==Tab::Loadout){
+                if(x2!=(f.game==Game::X2))loadout={};
+                x2=f.game==Game::X2;party_page=0;
+            }
             last_seen=f.game;
         }
         if(!active() || party_page*3>=f.count)party_page=0;
@@ -148,10 +175,14 @@ struct Journal {
     }
     bool act(const char* what,int v) {
         if(!what)return false;
-        if(!std::strcmp(what,"tab") && v>=0 && v<4){
+        if(!std::strcmp(what,"tab") && v>=0 && v<5){
             conversation=false;
             leave_list();
+            chart().confirm=false;
+            marker=-1;
             tab=Tab(v);
+            if(tab==Tab::Map)chart().open();
+            if(tab==Tab::Loadout)loadout={};
             list=-1;
             if(tab==Tab::Party){
                 party_page=0;
@@ -162,17 +193,28 @@ struct Journal {
         if(!std::strcmp(what,"game")&&(v==0||v==1)){
             conversation=false;
             if(x2!=bool(v)){
-                leave_list();x2=bool(v);list=-1;party_page=0;
+                leave_list();chart().confirm=false;marker=-1;
+                x2=bool(v);list=-1;party_page=0;loadout={};
+                if(tab==Tab::Map)chart().open();
             }
             return true;
         }
+        if(tab==Tab::Map){
+            if(std::strcmp(what,"chart")||!chart().act(v))return false;
+            marker=-1;
+            return true;
+        }
+        if(tab==Tab::Loadout)return loadout.act(*this,what,v);
         if(tab==Tab::Dialogue && !std::strcmp(what,"history")){
             if(v==2){follow=!follow;conversation=false;return true;}
             if(!books[x2].navigate(v))return false;
             conversation=false;
             return true;
         }
-        if(!std::strcmp(what,"group")&&tab==Tab::Collection&&v>=-1&&v<tracker::groups(x2)&&v!=0){
+        if(!std::strcmp(what,"shortcut")&&tab==Tab::Party&&!active()&&(v==0||v==1)){
+            leave_list();tab=Tab::Journal;list=v?-1:0;return true;
+        }
+        if(!std::strcmp(what,"group")&&tab==Tab::Journal&&v>=-1&&v<tracker::groups(x2)){
             leave_list();list=v;return true;
         }
         if(!std::strcmp(what,"reveal") && group()>=0){

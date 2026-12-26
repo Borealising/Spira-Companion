@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include "dsmod_module_abi.h"
+#include "loadout/snapshot.h"
 
 namespace spira {
 enum class Game : uint8_t { Unknown, X, X2 };
@@ -33,5 +34,6 @@ struct Frame {
     int play_seconds = -1;
     const char* label = nullptr; // optional short location or mode label
     Utterance line{};
+    loadout::Snapshot loadout{};
 };
 }  // namespace spira

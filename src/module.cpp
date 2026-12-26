@@ -1,5 +1,7 @@
 #include "dsmod_module_extensions.h"
 #include "ui/view.h"
+#include "atlas/memory.h"
+#include "atlas/field.h"
 #include "x/reader.h"
 #include "x2/reader.h"
 #include <array>
@@ -28,6 +30,9 @@ bool same_member(const Member& a,const Member& b) {
 bool visible_delta(const Journal& a,const Journal& b) {
     if(a.tab!=b.tab||a.list!=b.list||a.x2!=b.x2||a.slot()!=b.slot()||a.offset()!=b.offset()||
        a.active()!=b.active()||a.frame.game!=b.frame.game)return true;
+    if(a.tab==Tab::Map)return a.chart().revision!=b.chart().revision||
+        (a.chart().inside()&&(a.marker!=b.marker||!(a.scene==b.scene)));
+    if(a.tab==Tab::Loadout)return loadout_changed(a,b);
     if(a.tab==Tab::Dialogue){
         if(a.follow!=b.follow||a.conversation!=b.conversation||
            a.book().revision!=b.book().revision||a.book().older!=b.book().older)return true;
@@ -68,6 +73,11 @@ struct State {
     x2::Reader yreader;
     Journal now, painted;
     View art;
+    atlas::Camera camera;
+    atlas::Memory visits;
+    atlas::Field field;
+    atlas::Markers visible;
+    std::chrono::steady_clock::time_point last_position{};
     std::vector<Key> keys;
     std::chrono::steady_clock::time_point last{}, last_flags{};
     uint64_t sequence=0, required=0;
@@ -78,15 +88,42 @@ struct State {
     // The hit targets must not point at a different checklist under those pixels.
     // After the worker copies an image, leave a tick for Peanuts to drain its queue.
     bool ready() const {return !moving&&!settle;}
-    bool accept(const char* op,int n){
+    bool accept(const char* op,int64_t arg){
         if(!op||(!ready()&&std::strcmp(op,"tab")&&std::strcmp(op,"game")))return false;
+        if(!std::strcmp(op,"outfit")){
+            if(now.tab!=Tab::Loadout||!now.loadout.pick(now,arg))return false;
+            moving=true;
+            return true;
+        }
+        if(now.tab==Tab::Map&&now.chart().inside()&&!now.chart().confirm&&
+           (!std::strcmp(op,"pin")||(!std::strcmp(op,"chart")&&(arg==4||arg==5)))){
+            std::lock_guard<std::mutex> guard(lock);
+            if(visible.matches(now.chart())){
+                int id=!std::strcmp(op,"pin")?visible.pick(arg,camera):
+                    visible.step(now.marker,arg==4?-1:1);
+                if(id<0)return false;
+                now.marker=id;
+                if(!std::strcmp(op,"chart")){
+                    // A stepped-to icon might be outside the zoom window.
+                    ++now.chart().reset;
+                }
+                return true;
+            }
+        }
+        if(!std::strcmp(op,"pin")){
+            if(now.tab!=Tab::Map||!now.chart().pick(arg,camera))return false;
+            moving=true;
+            return true;
+        }
+        if(arg< -1||arg>60)return false;
+        const int n=int(arg);
         const auto old_tab=now.tab;
         const auto old_slot=now.slot();
         const int old_row=now.selected();
         const bool name=now.name_open,hint=now.hint_open,list=now.list_open;
         const bool game=now.x2;
         if(!now.act(op,n))return false;
-        moving=moving||old_tab!=now.tab||old_slot!=now.slot()||old_row!=now.selected()||
+        moving=moving||now.tab==Tab::Map||now.tab==Tab::Loadout||old_tab!=now.tab||old_slot!=now.slot()||old_row!=now.selected()||
                name!=now.name_open||hint!=now.hint_open||list!=now.list_open||game!=now.x2;
         return true;
     }
@@ -115,6 +152,7 @@ struct State {
         auto t=std::chrono::steady_clock::now();
         // Shared flags change only when a checklist row is tapped. Refresh
         // the full set at attachment and page changes, then only visible rows.
+        visits.restore(h,now.charts);
         const int current=now.slot();
         const bool full=flags_page!=current;
         if(full || (now.group()>=0 && t-last_flags>=std::chrono::milliseconds(90))){
@@ -122,24 +160,71 @@ struct State {
             flags_page=current;
             read_flags(h,full);
         }
-        if(t-last<std::chrono::milliseconds(185))return;
+        // The position is lighter than the party and dialogue readers.
+        // Stop it completely outside the active, visible floor.
+        const auto position=[&]{
+            const auto& chart=now.chart();
+            if(stale||now.tab!=Tab::Map||!now.active()||!chart.inside()||
+                chart.confirm||chart.raw_room()!=now.frame.location||
+                now.frame.mode==Mode::Battle){
+                field.reset();
+                now.scene={};
+                last_position={};
+                return;
+            }
+            if(t-last_position<std::chrono::milliseconds(80))return;
+            last_position=t;
+            atlas::Markers layout;
+            {
+                std::lock_guard<std::mutex> guard(lock);
+                if(visible.matches(chart))layout=visible;
+            }
+            // If the last completed paint had to use Region, do not keep
+            // reading positions that cannot be plotted on this visit.
+            if(ready()&&painted.tab==Tab::Map&&painted.x2==now.x2&&painted.chart().inside()&&
+               painted.chart().raw_room()==chart.raw_room()&&!layout.matches(chart)){
+                field.reset();
+                now.scene={};
+                return;
+            }
+            field.sample(h,now.x2?yreader.program():xreader.program(),now.frame,now.scene,&layout);
+        };
+        if(t-last<std::chrono::milliseconds(185)){position();return;}
         const bool gap=stale||t-last>std::chrono::milliseconds(700);
         last=t;
         Frame f{};
         bool ok;
-        if(now.frame.game==Game::X2)ok=yreader.sample(h,f);
-        else if(now.frame.game==Game::X)ok=xreader.sample(h,f);
-        else ok=xreader.sample(h,f)||yreader.sample(h,f);
+        const bool inventory=now.tab==Tab::Loadout&&now.loadout.section!=2;
+        if(now.frame.game==Game::X2)ok=yreader.sample(h,f,inventory);
+        else if(now.frame.game==Game::X)ok=xreader.sample(h,f,inventory);
+        else ok=xreader.sample(h,f,inventory)||yreader.sample(h,f,inventory);
         if(ok&&f.count>0&&f.count<=10&&f.game!=Game::Unknown){
             stale=0;now.observe(f,gap);
-        }else if(stale<3&&++stale==3){
-            now.observe({});
+        }else{
+            now.frame.loadout={};
+            if(stale<3&&++stale==3)now.observe({});
         }
+        position();
     }
     void publish(const Host& h) {
-        if(sequence==0||moving||visible_delta(now,painted)){
+        // The asset worker cannot query view state. Sample the same camera
+        // the runtime uses for its image transform, leaving pinch/pan to it.
+        if(now.tab==Tab::Map&&h.get_f64){
+            camera.zoom=h.get_f64(h.userdata,"@view_zoom:spira-chart",1);
+            camera.x=h.get_f64(h.userdata,"@view_pan_x:spira-chart",0);
+            camera.y=h.get_f64(h.userdata,"@view_pan_y:spira-chart",0);
+        }
+        // Coalesce motion while a local frame is still in flight. In
+        // particular the first frame of a different room must have been
+        // delivered before its crop and gesture target can become visible.
+        const bool same_floor=now.tab==Tab::Map&&painted.tab==Tab::Map&&
+            now.x2==painted.x2&&now.chart().inside()&&painted.chart().inside()&&
+            now.chart().revision==painted.chart().revision;
+        const bool drawing=same_floor&&(settle||delivered.load(std::memory_order_acquire)<sequence);
+        if(sequence==0||moving||(!drawing&&visible_delta(now,painted))){
             const uint64_t id=++sequence;
             if(moving||id==1||now.slot()!=painted.slot()||now.x2!=painted.x2||
+               (now.tab==Tab::Map&&now.chart().revision!=painted.chart().revision)||
                (now.group()>=0&&now.automatic(now.group())!=painted.automatic(now.group()))){
                 required=id;settle=2;moving=false;
             }
@@ -157,7 +242,46 @@ struct State {
         h.publish_text(d,"spira.frame",token);
         h.publish_i64(d,"spira.waiting",interactive&&now.slot()==2);
         h.publish_i64(d,"spira.overview",interactive&&now.slot()==3);
-        h.publish_i64(d,"spira.back",interactive&&now.group()>0);
+        h.publish_i64(d,"spira.back",interactive&&now.group()>=0);
+        visits.publish(h,now.charts);
+        const auto& chart=now.chart();
+        const bool map=now.tab==Tab::Map;
+        const bool controls=interactive&&map&&!chart.confirm;
+        atlas::Markers pins;
+        if(map&&chart.inside()){
+            std::lock_guard<std::mutex> guard(lock);
+            pins=visible;
+        }
+        const bool floor=pins.matches(chart);
+        h.publish_i64(d,"spira.floor",controls&&chart.can_enter()&&h.read_romfs&&
+                      (!chart.inside()||floor));
+        h.publish_i64(d,"spira.map",controls);
+        // The full frame still drives image delivery. Keep the native
+        // gesture target off the held image until its replacement arrives.
+        h.publish_i64(d,"spira.picture",controls&&!chart.empty());
+        h.publish_i64(d,"spira.local",controls&&!chart.empty());
+        h.publish_i64(d,"spira.open",controls&&!chart.empty()&&chart.area()<0);
+        h.publish_i64(d,"spira.here",controls&&chart.live());
+        h.publish_i64(d,"spira.memory",controls&&(chart.has_memory()||chart.recalled));
+        h.publish_i64(d,"spira.confirm",interactive&&map&&chart.confirm);
+        h.publish_i64(d,"spira.step",controls&&(floor?pins.count>1:chart.count()>1));
+        if(map){
+            h.publish_i64(d,"spira.home",1);
+            h.publish_i64(d,"spira.reset",2LL*chart.reset+now.x2);
+            const int target=floor?std::max(0,pins.index(now.marker)):-1;
+            const auto centre=floor?(pins.count?pins.items[target].center:
+                                  atlas::Point{atlas::width/2,atlas::height/2}):chart.anchor();
+            if(h.publish_f64){
+                h.publish_f64(d,"spira.cx",double(centre.x)/atlas::width);
+                h.publish_f64(d,"spira.cy",double(centre.y)/atlas::height);
+            }
+        }
+        const bool gear=interactive&&now.tab==Tab::Loadout;
+        h.publish_i64(d,"spira.loadout",gear);
+        h.publish_i64(d,"spira.outfit",gear&&now.loadout.section==1&&now.active()&&
+                      now.frame.loadout.gear_known);
+        h.publish_i64(d,"spira.fight",gear&&now.loadout.can_switch(now));
+        h.publish_i64(d,"spira.gearrows",gear?now.loadout.rows(now):0);
         h.publish_i64(d,"spira.paged",interactive&&now.pages()>1);
         h.publish_i64(d,"spira.history",interactive&&now.tab==Tab::Dialogue);
         h.publish_i64(d,"spira.earlier",interactive&&now.tab==Tab::Dialogue && now.book().previous());
@@ -186,14 +310,17 @@ void* create(const Host* h,const char*){
 }
 // This extension has no guest mailbox. Refresh the flags when the host attaches the panel.
 void configure(void* p,const EdenDsmodHostExtensions*) {
-    if(p) static_cast<State*>(p)->flags_page=-1;
+    if(p){
+        auto& state=*static_cast<State*>(p);
+        state.flags_page=-1;
+        state.visits.attach();
+    }
 }
 void destroy(void* p){delete static_cast<State*>(p);}
 void sample(void* p,const Host* api){static_cast<State*>(p)->poll(*api);}
 void tick(void* p,const Host* api){static_cast<State*>(p)->publish(*api);}
 EdenDsmodBool action(void* p,const char* op,int64_t number){
-    if(!p||number< -1||number>60)return false;
-    return static_cast<State*>(p)->accept(op,int(number));
+    return p&&static_cast<State*>(p)->accept(op,number);
 }
 EdenDsmodBool image(void* p,const Host* host,const char* key,void* receiver,EdenDsmodImageSink sink){
     if(!p||!key||!sink||std::strncmp(key,"module:spira:",13))return false;
@@ -214,8 +341,13 @@ EdenDsmodBool image(void* p,const Host* host,const char* key,void* receiver,Eden
     const auto& pixels=state.art.paint(snap,host).pixels;
     sink(receiver,W,H,reinterpret_cast<const uint8_t*>(pixels.data()),pixels.size()*4);
     // A late request for an old image never acknowledges a newer page.
-    if(version>state.delivered.load(std::memory_order_relaxed))
-        state.delivered.store(version,std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> guard(state.lock);
+        if(version>state.delivered.load(std::memory_order_relaxed)){
+            state.visible=state.art.markers();
+            state.delivered.store(version,std::memory_order_release);
+        }
+    }
     return true;
 }
 constexpr EdenDsmodModuleApi api{EDEN_DSMOD_MODULE_ABI_VERSION,sizeof(EdenDsmodModuleApi),0,

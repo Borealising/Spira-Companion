@@ -40,6 +40,7 @@ const Canvas& View::paint(const Journal& j,const Host* host) {
     const bool ready=host && host->read_romfs && (!host->get_i64 ||
         host->get_i64(host->userdata,j.x2?"__source:aoc":"__source:romfs",-1)!=0);
     if(painted!=int(j.x2)||mounted!=ready){
+        gear_names.clear();
         p=Palette::for_game(j.x2);
         const bool textured=ready&&icons::backdrop(host,j.x2,scene.pixels.data(),W,H);
         backdrop(scene,j.x2,textured);
@@ -49,10 +50,13 @@ const Canvas& View::paint(const Journal& j,const Host* host) {
     // An early portrait lookup would cache an empty face for that actor.
     // Draw the entire fallback theme until the selected source is mounted.
     if(!ready)host=nullptr;
+    pins={};
     c.pixels=scene.pixels;
     const bool party_mode=j.tab==Tab::Party;
     const char* name=party_mode?(j.active()&&j.frame.mode==Mode::Battle?"Battle":"Party"):
-                              j.tab==Tab::Journey?"Journey":j.tab==Tab::Dialogue?"Dialogue":"Collections";
+                              j.tab==Tab::Map?"Map":j.tab==Tab::Loadout?"Loadout":
+                              j.tab==Tab::Dialogue?"Dialogue":j.group()<0?"Journal":
+                              j.group()==0?"Journey":"Collections";
     if(j.x2){
         c.grad(0,149,W,73,ink,ink,125,159);
         c.grad(0,222,W,91,ink,ink,159,0);
@@ -65,6 +69,8 @@ const Canvas& View::paint(const Journal& j,const Host* host) {
     if(party_mode){
         if(j.active())party(j,host);else waiting(j,host);
     }else if(j.tab==Tab::Dialogue)dialogue(j,host);
+    else if(j.tab==Tab::Map)map(j,host);
+    else if(j.tab==Tab::Loadout)loadout(j,host);
     else if(j.group()==-1)groups(j,host);else list(j,host);
     tabs(j,host);
     return c;
@@ -83,11 +89,22 @@ const char* help(const Journal& j) {
         if(!j.book().following())return "Select Latest to return to the conversation.";
         return j.follow?"New conversations open automatically.":"Select Auto Open to follow new conversations.";
     }
-    if(j.group()<0)return "Select a collection to view your progress.";
+    if(j.tab==Tab::Map){
+        if(j.chart().confirm)return "Earlier journeys may include other saves.";
+        if(j.chart().empty())return "Enter a place to uncover it on your map.";
+        if(j.chart().inside())return "Tap a marker for details. Pinch to zoom.";
+        return j.chart().area()<0?"Select a place to view its routes.":"Pinch to zoom. Select a place for details.";
+    }
+    if(j.tab==Tab::Loadout){
+        if(j.loadout.section==2)return "Review HP and MP changes seen in battle.";
+        if(!j.active())return "Load a game to see the party's belongings.";
+        return j.loadout.section?"Select an ally, then a slot to inspect gear.":"Select an item to see its details.";
+    }
+    if(j.group()<0)return "Choose your journey or a collection.";
     if(j.show_hint())return "Touch the hint to hide it.";
     if(j.known(j.group(),j.selected()))return j.list_open?"Select Hide list to cover the names.":"Select Reveal hint for more information.";
 
-    return j.tab==Tab::Journey?"Select a milestone. Its name stays hidden.":"Select an entry to reveal its name or hint.";
+    return j.group()==0?"Select a milestone. Its name stays hidden.":"Select an entry, then tap the panel below.";
 }
 } // namespace
 
@@ -155,35 +172,38 @@ void View::heading(const Journal& j,const char* title,const Host* host){
 
 void View::tabs(const Journal& j,const Host* host) {
     constexpr int top=959;
-    const char* names[]={"Party","Journey","Collections","Dialogue"};
+    const char* names[]={"Party","Map","Journal","Loadout","Dialogue"};
+    constexpr int count=5;
+    constexpr int icons[]={0,13,1,3,12};
     if(!j.x2){
-        for(int i=0;i<4;i++){
+        for(int i=0;i<count;i++){
             const bool on=int(j.tab)==i;
-            const int x=5+310*i,w=300;
+            const int x=4+W*i/count,w=W/count-8;
             command(c,x,976,w,on);
             if(on)pointer(false,host,x+29,1014,1);
-            label(host,strong36,x+w/2+(on?30:0),1027,names[i],on?209:255,on?gold:white,Center);
+            label(host,strong36,x+w/2+(on?23:0),1027,names[i],on?176:222,on?gold:white,Center);
         }
         return;
     }
     c.grad(0,top,W,H-top,p.field,ink,244,254);
     c.fill(0,top,W,2,p.edge,174);
-    for(int i=0;i<4;i++){
-        int left=W*i/4,w=W*(i+1)/4-left,mid=left+w/2;
+    for(int i=0;i<count;i++){
+        int left=W*i/count,w=W/count,mid=left+w/2;
         bool on=int(j.tab)==i;
         if(on){
             c.grad(left,top,w,H-top,p.dusk,p.field,234,125);
             c.grad(left,top,w,76,p.hot,p.spark,77,0);
-            c.disc(mid,top+9,124,p.hot,54,true);
+            c.disc(mid,top+9,111,p.hot,54,true);
             c.fill(left,top,w,3,gold);
             c.gem(mid,top+3,10,8,gold);
             c.sparkle(mid,top,15,white);
         }
         if(i)c.fill(left,top+24,1,71,p.edge,111);
-        int group_width=Canvas::width(strong36,names[i])+76;
+        const int text_width=std::max(Canvas::width(strong36,names[i]),font.measure(host,true,names[i],26));
+        int group_width=std::min(w-24,text_width+62);
         int start=mid-group_width/2;
-        emblem(c,start+26,1021,28,i==3?12:i,on?gold:p.mist,on?255:222);
-        label(host,strong36,start+71,1034,names[i],left+w-start-88,on?gold:p.mist,Left,on?255:227);
+        emblem(c,start+24,1021,24,icons[i],on?gold:p.mist,on?255:222);
+        label(host,strong36,start+59,1034,names[i],left+w-start-72,on?gold:p.mist,Left,on?255:227);
     }
 }
 void View::page_number(const Journal& j,const Host* host){
@@ -205,25 +225,29 @@ static void slate(Canvas& c,int y,int height){
 }
 
 void View::groups(const Journal& j,const Host* host){
-    int done=j.count(true),n=j.count(false);
-    label(host,j.x2?display47:strong40,71,218,j.x2?"Field guide":"Collections",303,j.x2?white:gold);
+    int done=j.count(true)+j.done(0),n=j.count(false)+tracker::group(j.x2,0).size;
+    label(host,j.x2?display47:strong40,71,218,j.x2?"Field guide":"Journal",303,j.x2?white:gold);
     label(host,strong32,1181,218,pair_text(done,n),179,gold,Right);
     bar(c,397,200,582,11,float(done)/n,p.hot);
     static constexpr int icons[2][7]={{1,3,11,5,7,9,6},{11,5,9,10,7,4,6}};
-    if(j.x2)window(c,p,43,257,1154,671);
-    for(int i=1;i<tracker::groups(j.x2);i++){
+    if(j.x2)window(c,p,43,257,1154,688);
+    for(int i=0;i<tracker::groups(j.x2);i++){
         auto& g=tracker::group(j.x2,i);
-        int y=257+(i-1)*96,cy=y+48;
-        if(!j.x2)slate(c,y,96);
-        else if(i>1)rail(c,p,68,y,1104);
+        int y=257+i*86,cy=y+43;
+        if(!j.x2)slate(c,y,86);
+        else if(i>0)rail(c,p,68,y,1104);
         const int d=j.done(i);
-        const auto accent=d==g.size?gold:blend(p.hot,p.spark,(i-1)*39);
-        if(i%2==0)c.hgrad(46,y+2,1011,93,p.dusk,p.dusk,48,0);
+        const auto accent=!i||d==g.size?gold:blend(p.hot,p.spark,(i-1)*39);
+        if(!i){
+            if(j.x2||!overlay(menu,host,c.pixels.data(),W,H,{44,y+1,1152,83},Overlay::Stat))
+                c.hgrad(46,y+2,1150,82,p.bloom,p.dusk,210,38);
+            c.hgrad(46,y+83,1150,2,gold,p.edge,187,45);
+        }else if(i%2==0)c.hgrad(46,y+2,1011,81,p.dusk,p.dusk,48,0);
         c.disc(113,cy,44,accent,68,true);
         c.arc(113,cy,36,36,-90,270,1.5f,p.edge,113);
         if(d)c.arc(113,cy,36,36,-90,-90+360.f*d/g.size,3,accent);
-        emblem(c,113,cy,26,icons[j.x2][i-1],p.mist);
-        label(host,strong40,185,cy+14,j.section(i),341);
+        emblem(c,113,cy,26,i?icons[j.x2][i-1]:14,i?p.mist:gold);
+        label(host,strong40,185,cy+14,i?j.section(i):"Journey",341,i?white:gold);
         // One notch per entry, including gaps in an otherwise complete set.
         // A manual check and an observed event keep different colors.
         auto observed=j.automatic(i),marked=j.marks(i);
@@ -267,8 +291,8 @@ void View::list(const Journal& j,const Host* host){
     const int idx=j.group();
     const auto& group=tracker::group(j.x2,idx);
     int done=j.done(idx);
-    int x=idx?137:54;
-    if(idx)pointer(j.x2,host,81,205,-1);
+    int x=137;
+    pointer(j.x2,host,81,205,-1);
     std::string title=j.section(idx);
     const auto& heading=j.x2&&Canvas::width(display39,title)<449-x?display39:
                         Canvas::width(strong32,title)<449-x?strong32:strong26;
@@ -356,7 +380,7 @@ void View::waiting(const Journal& j,const Host* host){
     panel(c,p,43,183,1154,477,false,true);
     label(host,display55,620,407,other?"Party on the other tab":"Waiting for the party",1064,white,Center);
     label(host,body34,620,476,other?(j.x2?"Select X to see the current party.":"Select X-2 to see the current party.") :
-           "Journey and Collections are available now.",1068,p.mist,Center);
+           "Open the Journal for your journey and collections.",1068,p.mist,Center);
     for(int i=0;i<2;i++){
         int x=43+i*586;
         panel(c,p,x,698,568,228,false,true);

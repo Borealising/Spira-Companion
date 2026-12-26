@@ -143,9 +143,10 @@ bool Menu::draw(const EdenDsmodHostApi* host, MenuSheet id, Rect src, Pixel* rgb
         dst.x <= -dst.w || dst.y <= -dst.h || dst.x >= width || dst.y >= height ||
         opacity <= 0 || opacity > 255) return false;
 
-    // Keep at most 512 KiB of scaled, straight-alpha sprites. Position and
-    // opacity are independent of the cache key. Large draws stream directly.
-    constexpr int budget = 128 * 1024;
+    // X's wide lower detail strip, header and selected row must fit at
+    // once. Its two 70,394-pixel inner bands otherwise miss on every
+    // refresh of the report. Position and opacity do not affect this key.
+    constexpr int budget = 320 * 1024; // 1.25 MiB of straight-alpha pixels
     const auto capacity = std::size(sprites);
     const auto size = dst.w * dst.h;
     const Pixel* cached = nullptr;
