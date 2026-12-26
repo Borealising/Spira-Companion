@@ -18,8 +18,9 @@ from tools.manifest import TITLE, PATH, manifest
 ROOT = Path(__file__).resolve().parent
 FLAGS = ['-std=c++17', '-O2', '-fno-exceptions', '-fno-rtti', '-fvisibility=hidden',
          '-Wall', '-Wextra', '-Werror']
-UI = [*sorted(p.relative_to(ROOT) for p in (ROOT/'src/icons').glob('*.cpp')), 'src/ui/art.cpp', 'src/ui/dialogue.cpp', 'src/ui/view.cpp', 'src/tracker/tracker.cpp']
-VERSION = '0.1.0'
+UI = sorted(p.relative_to(ROOT) for d in ('icons', 'ui', 'tracker')
+            for p in (ROOT/'src'/d).glob('*.cpp'))
+VERSION = '0.2.0'
 
 def run(cmd):
     subprocess.run([str(x) for x in cmd], check=True)
@@ -90,6 +91,11 @@ def main():
                 output=tmp/(directory+'-'+test.stem)
                 run([*host,test,*sources,'-lz','-o',output])
                 run([output])
+        for test in sorted(Path('tests/ui').glob('*_test.cpp')):
+            # The numeral tests replace the archive reader with a tiny recording stub.
+            units=['src/ui/digits.cpp'] if test.stem=='digits_test' else code
+            run([*host,test,*units,'-lz','-o',tmp/test.stem])
+            run([tmp/test.stem])
         run([*host,'tests/ui/runtime.cpp',*module,*code,'-lz','-o',tmp/'runtime'])
         run([tmp/'runtime'])
         print('Host checks passed for both games, the icon decoder, the journal and the runtime')

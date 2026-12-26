@@ -123,7 +123,7 @@ struct Journal {
             return;
         }
         const bool sequel=f.game==Game::X2;
-        bool added=books[sequel].record(f.line,f.play_seconds);
+        bool added=books[sequel].record(f);
         if(conversation && (f.mode==Mode::Battle || books[sequel].quiet_ticks>=15 || x2!=sequel)){
             conversation=false;tab=Tab::Party;
         }

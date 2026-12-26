@@ -89,6 +89,7 @@ inline bool member(const uint8_t* p, unsigned who, Member& m) {
     if (!m.max_hp || m.max_hp > 99999 || m.max_mp > 9999 ||
         m.hp > m.max_hp || m.mp > m.max_mp) return false;
     m.name = kNames[who];
+    if (who < 3) m.level = p[kLevel];
     if (!m.hp) m.status = "KO";
     else if (who < 3) m.status = kJobs[job];
     return true;

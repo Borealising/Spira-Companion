@@ -1,6 +1,6 @@
 # Spira
 
-A touch companion for **Final Fantasy X / X-2 HD Remaster** on [Peanuts Native](https://github.com/igawa6/peanuts-native). Keep the game on the top screen and use the lower screen for party stats, recent conversations and a spoiler-friendly journal. Blue panels follow X and rose panels follow X-2.
+A touch companion for **Final Fantasy X / X-2 HD Remaster** on [Peanuts Native](https://github.com/igawa6/peanuts-native). Keep the game on the top screen and use the lower screen for party stats, recent conversations and a spoiler-friendly journal. X uses a blue-grey menu with a contextual HELP strip. X-2 uses a rose menu and colored battle rows.
 
 Spira targets the English Switch collection **1.0.0**, title ID `0100BC300CB48000`, on Android arm64 with DSMod runtime 25. It checks both the collection and the loaded game program before reading live data. It was developed on an AYN Thor with a 1240 × 1080 lower display.
 
@@ -8,7 +8,7 @@ Spira targets the English Switch collection **1.0.0**, title ID `0100BC300CB4800
 
 | Page | How to use it |
 | --- | --- |
-| **Party** | See HP, MP, active members and reserves. In combat, a small signed number beside a bar shows the most recent change. Red means a loss and green means a gain. The number clears after about 2.5 seconds. Use the arrows for a longer party. |
+| **Party** | See HP, MP, active members and reserves. In combat, HP and MP sit side by side. Each bar shows the latest signed change and the maximum below it. Red means a loss and green means a gain. The number clears after about 2.5 seconds. Use the arrows for a longer party. |
 | **Journey** | Follow numbered milestones. The game can confirm some milestones automatically. Tap a circle to mark a manual entry. |
 | **Collections** | Pick a category, select a row and tap the bottom strip to see its name. Tap again for a hint. The circle toggles the checkmark independently. |
 | **Dialogue** | Browse the current session with **Earlier**, **Later** and **Latest**. **Auto open** follows new supported subtitles from Party and returns after a pause. During combat the party stays in view. |
@@ -24,7 +24,7 @@ Choose **X** or **X-2** at the top to browse that game's notes. Tap **Party** to
 
 ### Live data and privacy
 
-Spira samples about five times per second while visible. It reads the game's current combat records because field stats can remain unchanged until a fight ends. X includes the Overdrive gauge. X-2 shows a role when the reader can identify it. The game supplies portraits locally at runtime. A drawn emblem fills the circle if the artwork is unavailable.
+Spira samples about five times per second while visible. It reads the game's current combat records because field stats can remain unchanged until a fight ends. X includes the Overdrive gauge. X-2 shows a role when the reader can identify it. Spira reads available portraits, lettering, battle digits and menu graphics locally from the mounted game. When the source is unavailable, it uses drawn emblems, panels and bundled open fonts. The package contains no game artwork.
 
 The dialogue log holds up to 96 cards per game in memory. Enable English subtitles in the game. Spira follows the current subtitle window and skips unsupported pages. It can miss a line during a fast skip or while the companion is hidden. The handling of partially translated Al Bhed text in X-2 is still unverified. To keep conversations off the Party page, open **Dialogue**, turn **Auto open** off, then return to **Party**. Closing the game clears the conversation. No network calls, save edits, game inputs or transcript files are needed during play.
 
@@ -43,7 +43,7 @@ python build.py --ndk /path/to/android-ndk
 
 The font setup downloads three pinned, SHA-256-checked typefaces from [Google Fonts](https://github.com/google/fonts). With the dependencies and fonts installed the build runs offline. The previews use invented data and drawn emblems. Both build commands run the host tests. The Android build also checks its exported symbols, manifest and archive.
 
-1. Close the running game. Copy `dist/0100BC300CB48000-Spira-0.1.0.dsmod.zip` to the handheld. Keep the archive zipped.
+1. Close the running game. Copy `dist/0100BC300CB48000-Spira-0.2.0.dsmod.zip` to the handheld. Keep the archive zipped.
 2. In Peanuts Native, go to **Settings → App → Companions → Import a file**. Pick the archive you built.
 3. A local package can run native code. Review the source and trust only a package you recognize. Confirm **I trust this file** and **Install** when prompted.
 4. Launch the built collection. The panel follows the game you choose. See [Peanuts' companion guide](https://github.com/igawa6/peanuts-native/blob/dev/peanuts-docs/players/faq/companions.md) for screen placement and removal.

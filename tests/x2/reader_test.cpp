@@ -95,6 +95,7 @@ void labels_and_vitals() {
         assert(m.hp == 400+i && m.mp == 60+i);
         assert(m.max_hp == 1000+i && m.max_mp == 120+i);
         assert(m.gauge == -1 && m.active);
+        assert(m.level == 13+int(i));
     }
     assert(f.dresspheres == ((1LL<<6) | (1LL<<17) | 1));
     const auto* old = f.party[0].status;
@@ -102,6 +103,7 @@ void labels_and_vitals() {
     Guest::put(g.actor(1)+4, 0);
     assert(g.decode(f));
     assert(f.party[0].hp == 0 && std::strcmp(f.party[0].status, "KO") == 0);
+    assert(f.party[0].level == 13);
     assert(f.party[1].mp == 0 && std::strcmp(old, "Berserker") == 0);
     Guest::put(g.data + Guest::purse-4, UINT32_MAX);
     assert(g.decode(f) && f.primers == -1);
@@ -119,9 +121,11 @@ void party_membership() {
     assert(std::strcmp(f.party[0].name, "Paine") == 0);
     assert(std::strcmp(f.party[1].name, "Rikku") == 0);
     assert(f.party[0].active && f.party[1].active);
+    assert(f.party[0].level == 15 && f.party[1].level == 14 && f.party[2].level == -1);
     g.actor(0)[16] = 0x11;
     assert(g.decode(f) && f.count == 3);
     assert(!f.party[2].active && std::strcmp(f.party[2].name, "Yuna") == 0);
+    assert(f.party[2].level == 13);
     g.actor(0)[16] |= 2;
     assert(g.decode(f) && f.count == 2);
     slots[2] = 2;
@@ -133,8 +137,16 @@ void party_membership() {
     Guest::put(g.actor(15)+8, 812);
     assert(!g.decode(f)); // Stale slot for a creature that has not joined.
     g.actor(15)[16] = 1;
+    g.actor(15)[25] = 42;
     assert(g.decode(f) && f.count == 3 && f.party[2].active);
     assert(f.party[2].hp == 345 && std::strcmp(f.party[2].name, "Creature 1") == 0);
+    assert(f.party[2].level == -1);
+    // A partner form can have plausible data in the same byte. Only the
+    // three normal actor records supply validated character levels.
+    slots[2] = 3;
+    std::memcpy(g.actor(3), g.actor(0), 28);
+    g.actor(3)[16] = 1;
+    assert(g.decode(f) && f.party[2].level == -1);
     g.actor(1)[16] = 3;
     assert(!g.decode(f));
     g.actor(1)[16] = 1;
@@ -183,6 +195,9 @@ void bad_health_invalidates_the_whole_sample() {
     p[25] = 100;
     assert(!g.decode(f));
     p[25] = 1;
+    assert(g.decode(f) && f.party[2].level == 1);
+    p[25] = 99;
+    assert(g.decode(f) && f.party[2].level == 99);
     p[26] = 255;
     assert(!g.decode(f));
 }
@@ -336,6 +351,12 @@ void read_only_live_sample() {
     assert(reader.sample(m.api, f));
     assert(f.party[1].hp == 47);
     assert(m.data_reads == 8 && m.transferred < 1024);
+    // A level-up with unchanged vitals is visible in the same field read.
+    m.g.actor(1)[25] = 15;
+    m.data_reads = 0;
+    m.transferred = 0;
+    assert(reader.sample(m.api, f) && f.party[1].hp == 47 && f.party[1].level == 15);
+    assert(m.data_reads == 8 && m.transferred < 1024);
     m.g.unavailable = Guest::base + Guest::first_hp + 6;
     assert(!reader.sample(m.api, f));
     assert(f.party[1].hp == 47);
@@ -365,6 +386,7 @@ void live_battle() {
     assert(f.count == 2 && f.party[0].hp == 345 && f.party[0].mp == 25);
     assert(!std::strcmp(f.party[0].name, "Rikku") && f.party[0].max_hp == 1001);
     assert(!std::strcmp(f.party[1].name, "Paine") && f.party[1].mp == 11);
+    assert(f.party[0].level == 14 && f.party[1].level == 15);
     m.player(2, 0, 9);
     assert(reader.sample(m.api, f) && f.party[1].hp == 0 && !std::strcmp(f.party[1].status, "KO"));
     m.g.actor(0)[16] = 1;
@@ -373,6 +395,7 @@ void live_battle() {
     slots[2] = 1;
     assert(reader.sample(m.api, f) && f.count == 3 && f.party[1].hp == 123);
     assert(f.party[0].hp == 0 && f.party[1].mp == 0 && f.party[2].mp == 25);
+    assert(f.party[0].level == 15 && f.party[1].level == 13 && f.party[2].level == 14);
     Guest::put(m.row(1), 800);
     Guest::put(m.row(1)+4, 200);
     assert(reader.sample(m.api, f) && f.party[2].hp == 345);
@@ -392,6 +415,7 @@ void live_battle() {
     m.player(1, 340, 8);
     m.g.actor(1)[25] = 15;
     assert(reader.sample(m.api, f) && f.mode != Mode::Battle && f.party[2].hp == 401);
+    assert(f.party[2].level == 15);
     m.g.actor(1)[25] = 14;
     m.release_during_read = true;
     assert(reader.sample(m.api, f) && f.mode != Mode::Battle);

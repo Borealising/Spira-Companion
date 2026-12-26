@@ -2,7 +2,9 @@
 #include "canvas.h"
 #include "live.h"
 #include <array>
+#include <cstring>
 #include <deque>
+#include <iterator>
 #include <string>
 
 namespace spira::ui {
@@ -14,9 +16,44 @@ struct History {
         std::array<std::string,3> lines;
         int second = -1;
         bool continuation = false;
+        Game portrait_game = Game::Unknown;
+        std::string outfit;
+
+        // A later recruitment or job change must not illustrate an old line.
+        // Keep only the visible role, never a pointer into a sampled frame.
+        const Member* portrait(const Frame& current) const {
+            if (portrait_game == Game::Unknown || current.game != portrait_game)
+                return nullptr;
+            const auto* actor = member(current);
+            if (actor && current.game == Game::X2 &&
+                (!actor->status || outfit != actor->status)) return nullptr;
+            return actor;
+        }
+        void identify(const Frame& frame) {
+            const auto* actor = member(frame);
+            if (!actor) return;
+            if (frame.game == Game::X2) {
+                if (!actor->status || !*actor->status || !std::strcmp(actor->status, "KO")) return;
+                outfit = actor->status;
+            }
+            portrait_game = frame.game;
+        }
+    private:
+        const Member* member(const Frame& frame) const {
+            if (speaker.empty() || speaker.find('?') != std::string::npos ||
+                frame.count < 1 || frame.count > int(std::size(frame.party))) return nullptr;
+            for (int i=0; i<frame.count; ++i) {
+                const auto& actor = frame.party[i];
+                if (actor.name && speaker == actor.name) return &actor;
+            }
+            return nullptr;
+        }
     };
     static constexpr int capacity=96;
     static constexpr int shown=3;
+    // Wrap for the largest text beside the featured portrait. Earlier rows
+    // use the same line breaks so paging never splits a sentence differently.
+    static constexpr int text_width=838;
     std::deque<Card> entries;
     size_t older=0;
     uint64_t revision=0;
@@ -58,16 +95,26 @@ struct History {
         size_t i=0,space=0;
         for(;i<s.size();i++){
             if(s[i]==' ')space=i;
-            width+=Canvas::glyph(body31,s[i]).advance;
-            if(width>968*64)break;
+            width+=Canvas::glyph(body38,s[i]).advance;
+            if(width>text_width*64)break;
         }
-        if(i<s.size() && space)i=space;
+        if (i<s.size() && space) {
+            i=space;
+            // Avoid leaving a single short word by itself at the end.
+            const auto previous=s.rfind(' ',space-1);
+            if (previous!=std::string::npos && s.find(' ',space+1)==std::string::npos &&
+                Canvas::width(body38,s.substr(space+1))<text_width/4 &&
+                Canvas::width(body38,s.substr(previous+1))<=text_width)
+                i=previous;
+        }
         auto line=s.substr(0,i);
         s.erase(0,i+(i<s.size()&&s[i]==' '));
         return line;
     }
 
-    bool record(const Utterance& line,int second){
+    bool record(const Frame& frame){
+        const auto& line=frame.line;
+        const int second=frame.play_seconds;
         if(second>=0&&previous_time>=0&&previous_time-second>5){
             entries.clear();older=0;speaker.clear();text.clear();++revision;
         }
@@ -86,19 +133,25 @@ struct History {
         auto anchor=last_anchor();
         bool growing=gap<3&&who==speaker&&!text.empty()&&content.size()>text.size()
                      &&content.compare(0,text.size(),text)==0 && !entries.empty();
+        Card start;
+        start.speaker=who;
         if(growing){
+            start.second=entries.back().second;
+            start.portrait_game=entries.back().portrait_game;
+            start.outfit=entries.back().outfit;
             while(!entries.empty()&&entries.back().continuation)entries.pop_back();
             if(!entries.empty())entries.pop_back();
+        }else{
+            start.second=second;
+            start.identify(frame);
         }
         ++revision;
         text=content;speaker=who;
-        bool more=false;
         while(!content.empty()){
-            Card entry;
-            entry.speaker=who;entry.second=second;entry.continuation=more;
+            Card entry=start;
             for(auto& s:entry.lines)if(!content.empty())s=take(content);
             entries.push_back(std::move(entry));
-            more=true;
+            start.continuation=true;
         }
         if(older)older=entries.size()-std::min(entries.size(),anchor);
         while(entries.size()>capacity)entries.pop_front();

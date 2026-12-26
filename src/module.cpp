@@ -22,7 +22,8 @@ constexpr char build[]="1CE9F39DDB8A1A93D95309C346E66D9D000000000000000000000000
 
 bool same_member(const Member& a,const Member& b) {
     return a.name==b.name && a.status==b.status && a.hp==b.hp && a.mp==b.mp &&
-        a.max_hp==b.max_hp && a.max_mp==b.max_mp && a.gauge==b.gauge && a.active==b.active;
+        a.max_hp==b.max_hp && a.max_mp==b.max_mp && a.gauge==b.gauge && a.active==b.active &&
+        a.level==b.level;
 }
 bool visible_delta(const Journal& a,const Journal& b) {
     if(a.tab!=b.tab||a.list!=b.list||a.x2!=b.x2||a.slot()!=b.slot()||a.offset()!=b.offset()||
@@ -30,7 +31,9 @@ bool visible_delta(const Journal& a,const Journal& b) {
     if(a.tab==Tab::Dialogue){
         if(a.follow!=b.follow||a.conversation!=b.conversation||
            a.book().revision!=b.book().revision||a.book().older!=b.book().older)return true;
-        // A pinned conversation can outlast a party or costume change.
+    }
+    if(a.tab==Tab::Dialogue || (a.x2 && a.group()==tracker::dressphere_group)){
+        // A pinned conversation or the outfit list can outlast a costume change.
         if(a.active()){
             if(a.frame.count!=b.frame.count)return true;
             for(int i=0;i<a.frame.count;i++){

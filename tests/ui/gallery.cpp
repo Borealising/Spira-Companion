@@ -22,6 +22,11 @@ int main(int argc,char** argv){
     };
     Journal j;
     render("waiting",j);
+    {
+        Journal sequel;
+        sequel.act("game",1);
+        render("waiting-x2",sequel);
+    }
     Frame x;
     x.game=Game::X;x.mode=Mode::Battle;x.play_seconds=3930;x.gil=146820;x.primers=0x211;
     x.party[0]={"Tidus",nullptr,499,520,10,12,83,true};
@@ -32,9 +37,34 @@ int main(int argc,char** argv){
     x.party[0].hp=395;x.party[1].hp=512;x.party[1].mp=53;
     j.observe(x);
     render("party",j);
+    {
+        auto sample=x;
+        sample.count=6;
+        sample.party[0].hp=99999;
+        sample.party[0].max_hp=99999;
+        sample.party[1].hp=0;
+        sample.party[2].status="Defend";
+        sample.party[3]={"Kimahri",nullptr,4520,6700,70,95,46,false};
+        sample.party[4]={"Lulu",nullptr,512,512,0,999,0,false};
+        sample.party[5]={"Wakka",nullptr,0,480,25,25,99,false};
+        auto panel=j;
+        panel.observe(sample);
+        sample.party[0].hp=1;
+        panel.observe(sample);
+        render("critical",panel);
+        sample.mode=Mode::Field;
+        panel.observe(sample);
+        panel.act("turn",1);
+        render("reserves",panel);
+    }
     x.count=2;x.mode=Mode::Field;x.party[1]=x.party[2];
     j.observe(x);
     render("two",j);
+    {
+        auto solo=j;
+        solo.frame.count=1;
+        render("solo",solo);
+    }
     auto speak=[&](const char* name,const char* words){
         std::snprintf(x.line.speaker,sizeof(x.line.speaker),"%s",name);
         std::snprintf(x.line.text,sizeof(x.line.text),"%s",words);
@@ -59,10 +89,15 @@ int main(int argc,char** argv){
     b.party[0]={"Yuna","Songstress",643,850,86,96,-1,true};
     b.party[1]={"Rikku","Thief",522,720,37,52,-1,true};
     b.party[2]={"Paine","Warrior",950,950,35,42,-1,true};
+    for(int i=0;i<3;i++)b.party[i].level=16+i;
     j.observe(b);j.act("tab",0);
     b.party[1].hp=403;b.party[0].mp=64;
     j.observe(b);
-    render("x2",j);j.act("tab",2);
+    render("x2",j);
+    b.mode=Mode::Field;
+    j.observe(b);
+    render("x2-field",j);
+    j.act("tab",2);
     render("guide2",j);j.act("group",1);j.act("turn",1);
     render("dress",j);
     std::sort(elapsed.begin(),elapsed.end());
