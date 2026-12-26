@@ -10,7 +10,7 @@ These are screenshots of Spira on the Thor’s lower screen during battle. With 
 
 | Final Fantasy X | Final Fantasy X-2 |
 | :---: | :---: |
-| ![Tidus and Auron in battle with portraits, HP, MP and Overdrive gauges](docs/screenshots/party.png) | ![Rikku and Paine in battle with dressphere portraits, levels and recent HP and MP changes](docs/screenshots/x2.png) |
+| ![Tidus and Auron in battle with portraits, HP, MP and Overdrive gauges](docs/screenshots/thor-party.png) | ![Rikku and Paine in battle with dressphere portraits, levels and recent HP and MP changes](docs/screenshots/thor-x2.png) |
 
 ### Default appearance without game files
 
