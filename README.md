@@ -2,6 +2,19 @@
 
 A touch companion for **Final Fantasy X / X-2 HD Remaster** on [Peanuts Native](https://github.com/igawa6/peanuts-native). Keep the game on the top screen and use the lower screen for party stats, recent conversations and a spoiler-friendly journal. X uses a blue-grey menu with a contextual HELP strip. X-2 uses a rose menu and colored battle rows.
 
+## Preview
+
+| Final Fantasy X | Final Fantasy X-2 |
+| :---: | :---: |
+| ![Battle party with HP, MP and Overdrive gauges](docs/screenshots/party.png) | ![Battle party with dresspheres, levels and HP and MP changes](docs/screenshots/x2.png) |
+| ![Dialogue history with the current speaker highlighted](docs/screenshots/dialogue.png) | ![Outfit checklist with undiscovered names hidden](docs/screenshots/dress.png) |
+
+These previews use sample data and Spira’s built-in icons. During play, Spira loads available portraits, lettering and menu artwork from your game.
+
+[Download Spira and view installation instructions](https://github.com/Borealising/Spira-Companion/releases/latest)
+
+## Compatibility
+
 Spira targets the English Switch collection **1.0.0**, title ID `0100BC300CB48000`, on Android arm64 with DSMod runtime 25. It checks both the collection and the loaded game program before reading live data. It was developed on an AYN Thor with a 1240 × 1080 lower display.
 
 ## Using the lower screen

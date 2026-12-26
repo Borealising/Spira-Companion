@@ -42,3 +42,11 @@ __pycache__/
 /dist/
 /previews/
 /private/
+
+# Public sample screens for the README
+!/docs/
+!/docs/screenshots/
+!/docs/screenshots/party.png
+!/docs/screenshots/x2.png
+!/docs/screenshots/dialogue.png
+!/docs/screenshots/dress.png
