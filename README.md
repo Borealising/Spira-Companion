@@ -4,12 +4,21 @@ A touch companion for **Final Fantasy X / X-2 HD Remaster** on [Peanuts Native](
 
 ## Preview
 
+### In game on AYN Thor
+
+These are screenshots of Spira on the Thor’s lower screen during battle. With the game loaded, Spira reads character portraits, fonts, battle numbers and menu textures directly from your copy of the game.
+
 | Final Fantasy X | Final Fantasy X-2 |
 | :---: | :---: |
-| ![Battle party with HP, MP and Overdrive gauges](docs/screenshots/party.png) | ![Battle party with dresspheres, levels and HP and MP changes](docs/screenshots/x2.png) |
-| ![Dialogue history with the current speaker highlighted](docs/screenshots/dialogue.png) | ![Outfit checklist with undiscovered names hidden](docs/screenshots/dress.png) |
+| ![Tidus and Auron in battle with portraits, HP, MP and Overdrive gauges](docs/screenshots/party.png) | ![Rikku and Paine in battle with dressphere portraits, levels and recent HP and MP changes](docs/screenshots/x2.png) |
 
-These previews use sample data and Spira’s built-in icons. During play, Spira loads available portraits, lettering and menu artwork from your game.
+### Default appearance without game files
+
+When game artwork is unavailable, Spira uses its own icons, drawn panels and bundled fonts. These examples use sample data. The download includes no game files.
+
+| Final Fantasy X · Dialogue | Final Fantasy X-2 · Collections |
+| :---: | :---: |
+| ![Dialogue history with initials in place of portraits](docs/screenshots/dialogue.png) | ![Outfit checklist with undiscovered names hidden](docs/screenshots/dress.png) |
 
 [Download Spira and view installation instructions](https://github.com/Borealising/Spira-Companion/releases/latest)
 
