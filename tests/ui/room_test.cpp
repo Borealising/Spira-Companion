@@ -104,6 +104,7 @@ void stable_chart(bool sequel){
     Frame f;
     f.game=sequel?Game::X2:Game::X;
     f.count=1;f.story=3400;f.chapter=5;f.play_seconds=60;
+    j.set_program(f.game);
     j.tab=Tab::Map;
     auto stable=[&]{
         const auto first=view.paint(j).pixels;

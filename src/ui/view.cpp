@@ -22,6 +22,38 @@ std::pair<string,string> wrap(const string& s,const Face& font,int maxw){
     return at==string::npos?std::make_pair(s,string{}):std::make_pair(s.substr(0,at),s.substr(at+1));
 }
 
+// The collection has no selected game or mounted lettering yet. Keep this
+// screen independent of both games' asset caches and use their journal colors.
+void collection(Canvas& c){
+    c.grad(0,0,W,H,0x0c142b,0x14172f);
+    c.disc(140,210,960,0x226ba0,174,true);
+    c.disc(1096,740,900,0x85386d,154,true);
+    for(int i=0;i<8;i++){
+        float s=i*12.f;
+        c.curve({0,416+s},{310,536+s},{778,34+s},{1240,140+s},
+                i==0?3:1,pale,48-i*5);
+        c.curve({0,905+s},{526,1110-s},{752,617+s},{1240,927-s},
+                1,pale,32-i*3);
+    }
+    c.type(strong26,W/2,218,"FINAL FANTASY X / X-2 HD REMASTER",pale,Center,4);
+    c.type(display80,W/2,330,"Spira",white,Center,3);
+    c.hgrad(120,373,500,2,pale,gold,0,202);
+    c.hgrad(620,373,500,2,gold,pale,202,0);
+    c.type(strong26,W/2,442,"BROWSE JOURNALS",gold,Center,4);
+    for(int i=0;i<2;i++){
+        const int y=480+i*178;
+        const Color hue=i?0xb1447b:0x2978ad, light=i?0xffb8d4:0xa5eaff;
+        c.grad(128,y,984,148,0x1a1c34,0x0c1021,224,244);
+        c.hgrad(128,y,984,148,hue,hue,162,20);
+        c.hgrad(128,y,984,2,light,pale,240,66);
+        c.hgrad(128,y+146,984,2,light,pale,155,32);
+        c.fill(128,y,4,148,light);
+        emblem(c,215,y+74,39,1,light);
+        c.type(strong46,296,y+90,i?"FINAL FANTASY X-2":"FINAL FANTASY X",white,Left,2);
+        arrow(c,1046,y+74,1,15,gold);
+    }
+}
+
 }
 
 // The caller supplies the available width so a fallback word and a word in
@@ -35,6 +67,11 @@ void View::label(const Host* host,const Face& fallback,int x,int baseline,
 }
 
 const Canvas& View::paint(const Journal& j,const Host* host) {
+    pins={};
+    if(j.launcher()){
+        collection(c);
+        return c;
+    }
     // A presentation can be created before the host mounts RomFS. Refresh
     // once it appears, without decoding the backdrop again on every HP change.
     const bool ready=host && host->read_romfs && (!host->get_i64 ||
@@ -50,7 +87,6 @@ const Canvas& View::paint(const Journal& j,const Host* host) {
     // An early portrait lookup would cache an empty face for that actor.
     // Draw the entire fallback theme until the selected source is mounted.
     if(!ready)host=nullptr;
-    pins={};
     c.pixels=scene.pixels;
     const bool party_mode=j.tab==Tab::Party;
     const char* name=party_mode?(j.active()&&j.frame.mode==Mode::Battle?"Battle":"Party"):
@@ -172,7 +208,7 @@ void View::heading(const Journal& j,const char* title,const Host* host){
 
 void View::tabs(const Journal& j,const Host* host) {
     constexpr int top=959;
-    const char* names[]={"Party","Map","Journal","Loadout","Dialogue"};
+    const char* names[]={j.program==Game::Unknown?"Home":"Party","Map","Journal","Loadout","Dialogue"};
     constexpr int count=5;
     constexpr int icons[]={0,13,1,3,12};
     if(!j.x2){

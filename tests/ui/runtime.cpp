@@ -71,6 +71,36 @@ static void story_safety() {
     assert(checked==250);
 }
 
+static void collection(){
+    Journal j;
+    assert(j.launcher()&&!j.active());
+    for(auto game:{Game::X,Game::X2}){
+        const bool sequel=game==Game::X2;
+        // Browsing notes must never launch a game or mark any room visited.
+        assert(j.act("browse",!sequel)&&j.tab==Tab::Journal&&j.x2!=sequel);
+        assert(j.act("tab",int(Tab::Party))&&j.launcher());
+        j.set_program(game);
+        assert(!j.launcher()&&!j.active()&&j.x2==sequel&&!j.chart().live());
+        assert(!j.act("browse",0));
+        assert(j.act("shortcut",0)&&j.group()==0);
+        assert(j.act("tab",int(Tab::Party)));
+        assert(j.act("shortcut",1)&&j.tab==Tab::Journal&&j.group()<0);
+        assert(j.act("tab",int(Tab::Party)));
+        Frame f;
+        f.game=game;f.mode=Mode::Field;f.count=1;f.location=sequel?311:368;
+        j.observe(f);
+        assert(j.active()&&!j.chart().live());
+        j.observe(f);
+        assert(j.act("tab",int(Tab::Map))&&j.chart().raw_room()==f.location);
+        assert(j.act("tab",int(Tab::Party)));
+        j.observe({});
+        assert(!j.launcher()&&!j.active()); // The program still owns the title screen.
+        j.set_program(Game::Unknown);
+        assert(j.launcher()&&!j.active()&&!j.chart().live());
+        assert(j.charts[sequel].saved.count()==1&&!j.charts[sequel].live());
+    }
+}
+
 static void battle_changes(){
     for(auto game:{Game::X,Game::X2}){
         Journal j;
@@ -209,7 +239,11 @@ static void abi(){
     auto action=[&](const char* a,int v){
         assert(ext->on_action(state,a,v));render();
     };
-    action("tab",2);assert(m.values["spira.overview"]);
+    assert(m.values["spira.launcher"]&&!m.values["spira.navigation"]&&!m.values["spira.waiting"]);
+    assert(!ext->on_action(state,"tab",1)&&!ext->on_action(state,"game",0));
+    assert(!ext->on_action(state,"shortcut",0)&&!ext->on_action(state,"browse",2));
+    action("browse",0);
+    assert(!m.values["spira.launcher"]&&m.values["spira.navigation"]&&m.values["spira.overview"]);
     action("group",1);assert(m.values["spira.row.0"]==10100);
     assert(ext->on_action(state,"turn",-1));
     assert(!ext->on_action(state,"reveal",1));
@@ -259,11 +293,13 @@ static void abi(){
     action("loadout",1);
     assert(!m.values["spira.outfit"]&&!ext->on_action(state,"outfit",0));
     action("loadout",2);
-    action("tab",0);action("shortcut",0);assert(m.values["spira.guide"]);
-    action("tab",0);action("shortcut",1);assert(m.values["spira.overview"]);
+    action("tab",0);
+    assert(m.values["spira.launcher"]&&!m.values["spira.loadout"]);
+    action("browse",1);
+    assert(m.values["spira.overview"]&&!m.values["spira.launcher"]);
     api->destroy(state);
 }
 int main(){
-    story_safety();battle_changes();book();abi();
+    story_safety();collection();battle_changes();book();abi();
     std::cout<<"250 spoiler-safe entries, session dialogue and companion ABI passed\n";
 }

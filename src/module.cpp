@@ -82,7 +82,7 @@ struct State {
     std::chrono::steady_clock::time_point last{}, last_flags{};
     uint64_t sequence=0, required=0;
     std::atomic<uint64_t> delivered{0};
-    unsigned stale=0, settle=0;
+    unsigned stale=0, missing=0, settle=0;
     bool moving=false;
     // The host retains the last frame while the worker rasterizes its successor.
     // The hit targets must not point at a different checklist under those pixels.
@@ -90,6 +90,7 @@ struct State {
     bool ready() const {return !moving&&!settle;}
     bool accept(const char* op,int64_t arg){
         if(!op||(!ready()&&std::strcmp(op,"tab")&&std::strcmp(op,"game")))return false;
+        if(now.launcher()&&std::strcmp(op,"browse"))return false;
         if(!std::strcmp(op,"outfit")){
             if(now.tab!=Tab::Loadout||!now.loadout.pick(now,arg))return false;
             moving=true;
@@ -193,16 +194,28 @@ struct State {
         const bool gap=stale||t-last>std::chrono::milliseconds(700);
         last=t;
         Frame f{};
-        bool ok;
         const bool inventory=now.tab==Tab::Loadout&&now.loadout.section!=2;
-        if(now.frame.game==Game::X2)ok=yreader.sample(h,f,inventory);
-        else if(now.frame.game==Game::X)ok=xreader.sample(h,f,inventory);
-        else ok=xreader.sample(h,f,inventory)||yreader.sample(h,f,inventory);
+        // A verified game may spend minutes on its own title screen
+        // before it has a party. Only an absent program returns to the
+        // collection. Ignore brief gaps during loads on either screen.
+        Game loaded=Game::Unknown;
+        const auto sample=[&](auto& reader,Game game){
+            const bool ok=reader.sample(h,f,inventory);
+            if(reader.program_loaded())loaded=game;
+            return ok;
+        };
+        const bool ok=now.program==Game::X2 ? sample(yreader,Game::X2) :
+                      now.program==Game::X ? sample(xreader,Game::X) :
+                      sample(xreader,Game::X)||sample(yreader,Game::X2);
+        if(loaded!=Game::Unknown){
+            missing=0;
+            now.set_program(loaded);
+        }else if(missing<3&&++missing==3)now.set_program(Game::Unknown);
         if(ok&&f.count>0&&f.count<=10&&f.game!=Game::Unknown){
             stale=0;now.observe(f,gap);
         }else{
             now.frame.loadout={};
-            if(stale<3&&++stale==3)now.observe({});
+            if(stale<3&&++stale==3&&now.frame.game!=Game::Unknown)now.observe({});
         }
         position();
     }
@@ -240,6 +253,8 @@ struct State {
         auto d=h.userdata;
         h.begin_output(d);
         h.publish_text(d,"spira.frame",token);
+        h.publish_i64(d,"spira.launcher",interactive&&now.launcher());
+        h.publish_i64(d,"spira.navigation",!now.launcher());
         h.publish_i64(d,"spira.waiting",interactive&&now.slot()==2);
         h.publish_i64(d,"spira.overview",interactive&&now.slot()==3);
         h.publish_i64(d,"spira.back",interactive&&now.group()>=0);

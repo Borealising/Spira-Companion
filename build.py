@@ -34,9 +34,9 @@ def pack(output, filename, data, groups, version, package):
         'package.json': (json.dumps(meta, indent=1)+'\n').encode(),
         'dualscreen/manifest.json': (json.dumps(body, indent=1)+'\n').encode(),
         'dualscreen/'+PATH: data,
-        'licenses/GPL-3.0.txt': (ROOT/'LICENSE').read_bytes(),
-        'licenses/Barlow-OFL.txt': (ROOT/'fonts/barlowsemicondensed/OFL.txt').read_bytes(),
-        'licenses/Spectral-OFL.txt': (ROOT/'fonts/spectral/OFL.txt').read_bytes(),
+        'dualscreen/licenses/GPL-3.0.txt': (ROOT/'LICENSE').read_bytes(),
+        'dualscreen/licenses/Barlow-OFL.txt': (ROOT/'fonts/barlowsemicondensed/OFL.txt').read_bytes(),
+        'dualscreen/licenses/Spectral-OFL.txt': (ROOT/'fonts/spectral/OFL.txt').read_bytes(),
     }
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
@@ -114,7 +114,7 @@ def main():
         if opts.host_only:
             run([*host,'-fsyntax-only',*module,*code])
             return
-        clang=next((opts.ndk.resolve()/'toolchains/llvm/prebuilt').glob('*/bin/aarch64-linux-android28-clang++'),None)
+        clang=next((opts.ndk.resolve()/'toolchains/llvm/prebuilt').glob('*/bin/aarch64-linux-android24-clang++'),None)
         if not clang:parser.error('Android arm64 clang++ not found under --ndk')
         strip=clang.parent/'llvm-strip'
         binary=tmp/(TITLE+'.so')

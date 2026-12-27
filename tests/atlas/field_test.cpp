@@ -72,7 +72,9 @@ struct GameView {
             if(m.disable_after==a)m.put(m.ctx+(m.sequel?0x288:0x208),0,1);
             return true;
         };
-        assert(program.sample(host)&&program.begin()==rw&&program.end()==end);
+        const auto& id=sequel?x2::detail::kModuleBuild:x::program_id;
+        for(int i=0;i<59 && !program.begin();++i)program.sample(host,id);
+        assert(program.begin()==rw&&program.end()==end);
         put(rw+0x15c1c8,rw,8);
         frame.game=sequel?Game::X2:Game::X;
         frame.mode=Mode::Field;frame.count=1;frame.location=sequel?127:17;

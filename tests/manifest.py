@@ -55,6 +55,8 @@ def check_manifest(meta, panel, groups):
     # Intersect the complete active rectangles for each independent menu.
     def disjoint(*bindings, **values):
         state={'spira.'+key:1 for key in bindings}
+        if 'launcher' not in bindings:
+            state['spira.navigation']=1
         state.update({'spira.'+key:value for key,value in values.items()})
         active=[]
         for widget in widgets:
@@ -74,12 +76,21 @@ def check_manifest(meta, panel, groups):
     disjoint('confirm')
     disjoint('history','earlier','later')
     disjoint('waiting')
+    disjoint('launcher')
     disjoint('overview')
     disjoint('guide','paged','back',*('note.'+str(i) for i in range(6)),
              **{'row.'+str(i):10000+i for i in range(6)})
 
+    launcher={'spira.launcher':1}
+    navigation={'spira.navigation':1}
+    for game in range(2):
+        assert at(620,554+178*game,launcher)==dict(kind='module',action='browse',argument=game)
+        assert not at(620,554+178*game,navigation)
+        assert not at(961+164*game,78,launcher)
+        assert at(961+164*game,78,navigation)==dict(kind='module',action='game',argument=game)
     for tab in range(5):
-        hit=at(tab*248+124,1020,{})
+        assert not at(tab*248+124,1020,launcher)
+        hit=at(tab*248+124,1020,navigation)
         assert (hit['action'],hit['argument'])==('tab',tab)
     assert at(680,887,{'spira.history':1}) == {}
     assert at(240,890,{'spira.earlier':1})['argument']==-1
@@ -159,12 +170,13 @@ def check_archive(path):
         assert not z.testzip()
         meta=json.loads(z.read('package.json'))
         doc=json.loads(z.read('dualscreen/manifest.json'))
+        assert doc['requires_module'] is True and meta['requires_module'] is True
         assert doc['module']==meta['module']
         link=meta['module']['libraries']['android-arm64-v8a']
         entry='dualscreen/'+link['path']
         assert len(set(z.namelist()))==len(z.namelist())
         assert set(z.namelist())=={'package.json','dualscreen/manifest.json',entry,
-                                    'licenses/GPL-3.0.txt','licenses/Barlow-OFL.txt','licenses/Spectral-OFL.txt'}
+                                    'dualscreen/licenses/GPL-3.0.txt','dualscreen/licenses/Barlow-OFL.txt','dualscreen/licenses/Spectral-OFL.txt'}
         data=z.read(entry)
         assert sha256(data).hexdigest()==link['sha256']
         assert data[:4]==b'\x7fELF' and data[4]==2 and int.from_bytes(data[18:20],'little')==183

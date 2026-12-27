@@ -21,11 +21,11 @@ int main(int argc,char** argv){
         if(!f) std::exit(3);
     };
     Journal j;
-    render("waiting",j);
-    {
-        Journal sequel;
-        sequel.act("game",1);
-        render("waiting-x2",sequel);
+    render("launcher",j);
+    for(auto game:{Game::X,Game::X2}){
+        Journal waiting;
+        waiting.set_program(game);
+        render(game==Game::X?"waiting":"waiting-x2",waiting);
     }
     Frame x;
     x.game=Game::X;x.mode=Mode::Battle;x.play_seconds=3930;x.gil=146820;x.primers=0x211;

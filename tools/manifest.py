@@ -8,7 +8,8 @@ def manifest(version, digest, group_sizes):
     module = {'abi': 1, 'build_ids': [BUILD],
               'libraries': {PLATFORM: {'path': PATH, 'sha256': digest}}}
     meta = {'format': 1, 'type': 'dual-screen-mod', 'title_id': TITLE,
-            'name': 'Spira', 'version': version, 'min_runtime': 25, 'module': module}
+            'name': 'Spira', 'version': version, 'min_runtime': 25,
+            'requires_module': True, 'module': module}
     widgets = [{'type': 'image', 'rect': [0, 0, 1240, 1080],
                 'src_bind': 'spira.frame', 'src_hold': True}]
     flags, actions = {}, {}
@@ -29,13 +30,14 @@ def manifest(version, digest, group_sizes):
         widgets.append(w)
 
     for i in range(5):
-        area((248*i, 957, 248, 123), 'tab', i)
+        area((248*i, 957, 248, 123), 'tab', i, 'navigation')
     area((871, 155, 330, 90), 'history', 2, 'history')
     area((42, 844, 350, 100), 'history', -1, 'earlier')
     area((443, 844, 350, 100), 'history', 1, 'later')
     area((845, 844, 350, 100), 'history', 0, 'later')
     for i in range(2):
-        area((879+164*i, 22, 164, 112), 'game', i)
+        area((879+164*i, 22, 164, 112), 'game', i, 'navigation')
+        area((128, 480+178*i, 984, 148), 'browse', i, 'launcher')
         area((43+i*586, 695, 569, 233), 'shortcut', i, 'waiting')
         # The first equipment portrait starts at y=253.
         area((866+226*i, 157, 117, 96), 'turn', 2*i-1, 'paged')

@@ -393,10 +393,12 @@ inline int completion(const EdenDsmodHostApi& host, const Range& range, Address 
 class Reader {
 public:
     const NroData& program() const {return nro_;}
+    bool program_loaded() const {
+        return nro_.image_bytes() == detail::kImageSize &&
+               nro_.end() - nro_.begin() == detail::kWritableSize;
+    }
     bool sample(const EdenDsmodHostApi& host, Frame& out, bool with_loadout = false) {
-        if (!nro_.sample(host) || nro_.image_bytes() != detail::kImageSize ||
-            nro_.end() - nro_.begin() != detail::kWritableSize ||
-            !nro_.matches(host, detail::kModuleBuild)) {
+        if (!nro_.sample(host, detail::kModuleBuild) || !program_loaded()) {
             progress_at_ = 0;
             captions_.reset();
             return false;

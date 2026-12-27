@@ -21,6 +21,23 @@ int main(){
         assert(false && "unmounted assets should not be requested");
         return 0;
     };
+    const auto launcher=view.paint(Journal{},&host).pixels;
+    for(auto game:{Game::X,Game::X2}){
+        Journal waiting;
+        waiting.set_program(game);
+        const auto& pixels=view.paint(waiting,&host).pixels;
+        assert(pixels!=launcher);
+        // Keep the space above the waiting text clear of the old bright crest.
+        auto lettering=[&](int top,int bottom){
+            for(int y=top;y<bottom;y++)for(int x=450;x<790;x++){
+                const auto c=pixels[y*W+x];
+                if((c&255)>170&&((c>>8)&255)>170&&((c>>16)&255)>170)return true;
+            }
+            return false;
+        };
+        assert(!lettering(210,340)&&lettering(350,420));
+    }
+    assert(view.paint(Journal{},&host).pixels==launcher);
     const auto original=view.paint(j,&host).pixels;
     assert(original==view.paint(j).pixels);
     // A change in one stat must not repaint the adjacent value or actor.

@@ -2,7 +2,7 @@
 
 A touch companion for **Final Fantasy X / X-2 HD Remaster** on [Peanuts Native](https://github.com/igawa6/peanuts-native). Keep the game on the top screen and use the lower screen for party stats, local maps, equipment, recent conversations and a spoiler-friendly journal. X uses a blue-grey menu with a contextual HELP strip. X-2 uses a rose menu and colored battle rows.
 
-**Development build 0.2.1** adds Map and Loadout for both main adventures. The new features have Mac tests only. The release link and the on-device screenshots below cover the earlier 0.2.0 build.
+**Development build 0.2.1** adds a collection home screen, Map and Loadout for both main adventures. The release link and the on-device screenshots below cover the earlier 0.2.0 build.
 
 ## Preview
 
@@ -30,6 +30,10 @@ Spira targets the English Switch collection **1.0.0**, title ID `0100BC300CB4800
 
 ## Using the lower screen
 
+**At the collection menu**, choose your game on the main screen. Spira’s Home screen lets you browse either game’s journal while you decide. Tap **Home** to return. These shortcuts only open notes.
+
+**After you choose X or X-2**, Spira switches to that game’s Party screen as soon as it recognizes the program. This can take about 12 seconds on Eden Duo. The waiting message stays until you load a save or start a new game. The first tab now says **Party**.
+
 | Page | How to use it |
 | --- | --- |
 | **Party** | See HP, MP, active members and reserves. In combat, HP and MP sit side by side. Each bar shows the latest signed change and the maximum below it. Red means a loss and green means a gain. The number clears after about 2.5 seconds. Use the arrows for a longer party. |
@@ -38,11 +42,11 @@ Spira targets the English Switch collection **1.0.0**, title ID `0100BC300CB4800
 | **Loadout** | Browse **Items**, inspect **Equipment**, or open **Battle report** to review the current and most recent observed fights. |
 | **Dialogue** | Browse the current session with **Earlier**, **Later** and **Latest**. **Auto open** follows new supported subtitles from Party and returns after a pause. During combat the party stays in view. |
 
-Choose **X** or **X-2** at the top to browse that game's notes. Tap **Party** to return to the game in progress. Wait for a save to finish loading or a new game to start before expecting party data.
+Choose **X** or **X-2** at the top to browse that game's notes. Tap **Party** to return to the game in progress.
 
 ### Reading a map
 
-Open **Map** as you enter a new place. After two matching observations Spira opens **Local** when the room has a verified layout. The gold arrow follows the player and shows the direction they face. The map stays still as the player turns. A room can remain visible without markers when the game is loading, fighting or between field scenes.
+Open **Map** as you enter a new place. After two matching observations Spira opens **Local** when the room has a verified layout. The gold arrow follows the player and shows the direction they face. The map stays still as the player turns. Some rooms, including the opening Zanarkand overpass, can show the floor outline without a player arrow. Markers can also disappear during loading, battles and scene transitions.
 
 | Symbol | Meaning |
 | --- | --- |

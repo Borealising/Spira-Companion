@@ -2,6 +2,9 @@
 
 ## 0.2.1 (in development)
 
+- The collection has its own Home screen with shortcuts to both journals. Spira switches to the selected game’s Party screen before a save loads. The waiting message has no crest above it.
+- Adapted the [Eden Duo maintainers’ program lookup](https://github.com/igawa6/eden-duo-companions/pull/148#issuecomment-8097802370) for the standalone map readers. Spira checks the full program ID, searches up to 512 GiB above the main module and retries the last known location after brief interruptions. Android builds now target API 24.
+- Packaged licenses under `dualscreen/` for Eden Duo and marked the native module as required in both manifests.
 - Five bottom tabs keep Party and Dialogue. Journal now includes Journey and all seven collections. The existing 250 journal keys stay intact.
 - Map opens the current supported room with a facing arrow and tap targets for visible doors, save spheres, interaction partners and identified services. The room follows movement while the floor remains fixed. The overview shows previously visited regions with cloud cover. The route diagram connects visited stops. Pinch, drag, +, − and Fit control only the map.
 - Loadout includes item quantities, character portraits, equipped slots and separate views of all owned and spare gear. X filters by wearer and slot. X-2 shows each equipped accessory and its slot separately. The game stays in control of equipment changes.
@@ -11,7 +14,7 @@
 
 The Mac checks cover both readers, field positions, directions, service activation, changes of room or party, spoiler controls, zoomed hit targets, equipment filters, battle transitions, the companion ABI and synthetic menu rendering. Read-only mounted archive checks resolved 146 X and 123 X-2 room variants. The coverage count includes revisits that use the same floor. World and Region are original diagrams. The current room uses a verified guide or walkable surface. Ambiguous floors and event-only areas can stay on Region.
 
-On-device validation of 0.2.1 is pending. The earlier performance results below apply to their respective versions.
+An isolated Peanuts Native run on AYN Thor verified Home, opening the X-2 journal before selecting a game, returning to Home, X’s waiting screen, a copied X save, the Zanarkand overpass outline, zoom and item quantities. The overpass displayed a static map without a live player arrow. Movement tracking on other floors and X-2 maps remain unverified on the device. The earlier performance results below apply to their respective versions.
 
 ## 0.2.0
 

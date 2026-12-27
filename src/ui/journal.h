@@ -16,7 +16,7 @@ enum class Tab:uint8_t { Party, Map, Journal, Loadout, Dialogue };
 constexpr int rows=6;
 constexpr int page_key(bool x2,int g,int page){return 1000+int(x2)*100+10*g+page;}
 inline std::string flag_key(bool x2,int group,int index) {
-    char buf[28];
+    char buf[40];
     std::snprintf(buf,sizeof buf,"spira.%d.%d.%02d",x2?2:1,group,index);
     return buf;
 }
@@ -92,7 +92,19 @@ struct Journal {
     History books[2];
     bool conversation=false, follow=true;
     const History& book()const {return books[x2];}
-    Game last_seen=Game::Unknown;
+    // The collection, a game's title menu and a loaded save have different
+    // lifetimes. Browsing a journal never changes the detected program.
+    Game program=Game::Unknown;
+    bool launcher()const{return tab==Tab::Party&&program==Game::Unknown;}
+    void set_program(Game next){
+        if(program==next)return;
+        if(frame.game!=Game::Unknown&&frame.game!=next)observe({});
+        program=next;
+        leave_list();chart().confirm=false;marker=-1;
+        conversation=false;tab=Tab::Party;list=-1;party_page=0;
+        x2=next==Game::X2;
+        loadout={};
+    }
 
     int group() const {return tab==Tab::Journal?list:-1;}
     bool active() const {
@@ -100,6 +112,7 @@ struct Journal {
     }
     int slot()const{
         int g=group();
+        if(launcher())return 0;
         if(tab==Tab::Party)return active()?1:2;
         if(tab==Tab::Dialogue)return 4;
         if(tab==Tab::Map)return 5+4*(chart().area()+1)+2*int(chart().inside())+int(chart().confirm);
@@ -117,6 +130,7 @@ struct Journal {
         return tab==Tab::Party?party_page:group()<0?0:page[x2][group()];
     }
     void observe(const Frame& f,bool gap=false){
+        if(f.game!=Game::Unknown)set_program(f.game);
         observe_loadout(*this,f,gap);
         if(f.location!=frame.location||f.game!=frame.game||f.mode==Mode::Battle||
            (frame.play_seconds>=0&&f.play_seconds<frame.play_seconds)){
@@ -137,13 +151,6 @@ struct Journal {
         }
         frame=f;
         if(hint_open&&!known(group(),selected()))hint_open=false;
-        if(f.game!=Game::Unknown && last_seen!=f.game){
-            if(tab==Tab::Party||tab==Tab::Map||tab==Tab::Loadout){
-                if(x2!=(f.game==Game::X2))loadout={};
-                x2=f.game==Game::X2;party_page=0;
-            }
-            last_seen=f.game;
-        }
         if(!active() || party_page*3>=f.count)party_page=0;
         if(f.game==Game::Unknown){
             if(conversation){conversation=false;tab=Tab::Party;}
@@ -175,6 +182,10 @@ struct Journal {
     }
     bool act(const char* what,int v) {
         if(!what)return false;
+        if(!std::strcmp(what,"browse")&&launcher()&&(v==0||v==1)){
+            x2=bool(v);
+            return act("tab",int(Tab::Journal));
+        }
         if(!std::strcmp(what,"tab") && v>=0 && v<5){
             conversation=false;
             leave_list();
@@ -186,7 +197,7 @@ struct Journal {
             list=-1;
             if(tab==Tab::Party){
                 party_page=0;
-                if(frame.game!=Game::Unknown)x2=frame.game==Game::X2;
+                if(program!=Game::Unknown)x2=program==Game::X2;
             }
             return true;
         }
@@ -211,7 +222,7 @@ struct Journal {
             conversation=false;
             return true;
         }
-        if(!std::strcmp(what,"shortcut")&&tab==Tab::Party&&!active()&&(v==0||v==1)){
+        if(!std::strcmp(what,"shortcut")&&tab==Tab::Party&&!launcher()&&!active()&&(v==0||v==1)){
             leave_list();tab=Tab::Journal;list=v?-1:0;return true;
         }
         if(!std::strcmp(what,"group")&&tab==Tab::Journal&&v>=-1&&v<tracker::groups(x2)){

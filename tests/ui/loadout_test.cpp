@@ -54,6 +54,7 @@ void paint(View& view,const Journal& j){
 
 void list(Game game,View& view){
     Journal j;
+    j.set_program(game);
     assert(j.act("tab",int(Tab::Loadout)));
     assert(!j.active() && j.loadout.rows(j)==0 && j.pages()==1);
     assert(!j.act("gear_row",0) && !j.act("turn",1));
