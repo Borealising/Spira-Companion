@@ -13,10 +13,10 @@ def check_manifest(meta, panel, groups):
     assert meta['module']['build_ids'] == ['1CE9F39DDB8A1A93D95309C346E66D9D00000000000000000000000000000000']
     assert panel['canvas_w'] == 1240 and panel['canvas_h'] == 1080
     persisted = panel['persist_flags']
-    flags = [k for k in persisted if not k.startswith('spira.atlas.')]
+    flags = [k for k in persisted if not k.startswith('spira.atlas.') and k!='spira.reduce_motion']
     memory = {f'spira.atlas.{t}.{w}' for t in (1,2) for w in range(10)}
-    assert len(persisted)==len(set(persisted))==250+len(memory)
-    assert set(persisted)==set(flags)|memory
+    assert len(persisted)==len(set(persisted))==251+len(memory)
+    assert set(persisted)==set(flags)|memory|{'spira.reduce_motion'}
     assert panel['enforce_gate']=={'point': 'spira.atlas.sync', 'max': 1}
     scheduled = {rule['action'] for rule in panel['enforce']}
     assert scheduled=={'save.'+k for k in memory}
@@ -75,6 +75,9 @@ def check_manifest(meta, panel, groups):
     disjoint('map','picture','step','open','floor','here','memory','local')
     disjoint('confirm')
     disjoint('history','earlier','later')
+    for count in range(1,5):
+        disjoint('paged',members=count)
+    disjoint('hub','guidehome')
     disjoint('waiting')
     disjoint('launcher')
     disjoint('overview')
@@ -82,15 +85,22 @@ def check_manifest(meta, panel, groups):
              **{'row.'+str(i):10000+i for i in range(6)})
 
     launcher={'spira.launcher':1}
+    assert at(620,904,launcher)==dict(kind='flag',flag='spira.reduce_motion')
+    assert at(680,200,{'spira.history':1})['argument']==3
+    for row in range(3):
+        assert at(1140,329+152*row,{'spira.history':1})['argument']==4+row
     navigation={'spira.navigation':1}
     for game in range(2):
         assert at(620,554+178*game,launcher)==dict(kind='module',action='browse',argument=game)
         assert not at(620,554+178*game,navigation)
         assert not at(961+164*game,78,launcher)
         assert at(961+164*game,78,navigation)==dict(kind='module',action='game',argument=game)
-    for tab in range(5):
-        assert not at(tab*248+124,1020,launcher)
-        hit=at(tab*248+124,1020,navigation)
+    for n,(x,y) in enumerate(((610,201),(240,400),(620,400),(980,400),(300,600),(900,600),(300,740),(900,740))):
+        assert at(x,y,{'spira.hub':1})==dict(kind='module',action='hub',argument=n)
+    for i,tab in enumerate((5,0,1,2,3,4)):
+        x=1240*i//6+100
+        assert not at(x,1020,launcher)
+        hit=at(x,1020,navigation)
         assert (hit['action'],hit['argument'])==('tab',tab)
     assert at(680,887,{'spira.history':1}) == {}
     assert at(240,890,{'spira.earlier':1})['argument']==-1
@@ -163,7 +173,7 @@ def check_manifest(meta, panel, groups):
                     assert hit['kind']=='flag' and hit['flag']==f'spira.{game}.{g}.{i:02d}'
                     used.add(hit['flag'])
     assert used==set(flags)
-    print('Five pages, native chart gestures, visit storage and 250 journal bindings passed')
+    print('Six tabs, native chart gestures, visit storage and 250 journal bindings passed')
 
 def check_archive(path):
     with zipfile.ZipFile(path) as z:
@@ -176,7 +186,7 @@ def check_archive(path):
         entry='dualscreen/'+link['path']
         assert len(set(z.namelist()))==len(z.namelist())
         assert set(z.namelist())=={'package.json','dualscreen/manifest.json',entry,
-                                    'dualscreen/licenses/GPL-3.0.txt','dualscreen/licenses/Barlow-OFL.txt','dualscreen/licenses/Spectral-OFL.txt'}
+                                    'dualscreen/licenses/Tabler-MIT.txt','dualscreen/licenses/GPL-3.0.txt','dualscreen/licenses/Barlow-OFL.txt','dualscreen/licenses/Spectral-OFL.txt'}
         data=z.read(entry)
         assert sha256(data).hexdigest()==link['sha256']
         assert data[:4]==b'\x7fELF' and data[4]==2 and int.from_bytes(data[18:20],'little')==183

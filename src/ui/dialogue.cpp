@@ -84,6 +84,26 @@ void plate(Canvas& c,int x,int y,int w,int h,bool active=false) {
     for(int u:{x,x+w-1})c.fill(u,y+1,1,h-3,0xc1c8dd,158);
 }
 
+// A folded ribbon is hollow until marked. Its cut-out stays visible even
+// when the game uses a bright plate behind the active line.
+void ribbon(Canvas& c,int x,int y,bool marked,Color shade) {
+    const auto tint=marked?gold:shade;
+    if(marked) {
+        c.disc(x,y,39,gold,66,true);
+        c.grad(x-11,y-16,22,22,white,gold);
+        for(int i=0;i<10;i++){
+            c.fill(x-11,y+6+i,11-i,1,gold);
+            c.fill(x+i,y+6+i,11-i,1,gold);
+        }
+    }
+    for(int side:{-1,1}){
+        c.line(x+side*12,y-16,x+side*12,y+16,3,tint);
+        c.line(x+side*12,y+16,x,y+6,3,tint);
+    }
+    c.line(x-12,y-16,x+12,y-16,3,tint);
+    if(marked)c.sparkle(x+11,y-13,9,white);
+}
+
 void portrait_frame(Canvas& c,const Palette& p,bool x2,int cx,int cy,int radius,Color tint,bool focus) {
     if (!x2) {
         c.disc(cx,cy,radius+3,0x16182e,213);
@@ -105,9 +125,9 @@ void portrait_frame(Canvas& c,const Palette& p,bool x2,int cx,int cy,int radius,
 
 void View::dialogue(const Journal& j,const Host* host) {
     const auto& book=j.book();
-    const auto begin=book.first(), end=book.last(), total=book.entries.size();
+    const auto begin=book.first(), end=book.last(), total=book.visible().size();
     const bool live=book.following();
-    const auto status=!total ? "LOG" : !live ? "EARLIER" : j.conversation ? "LIVE" : "LATEST";
+    const auto status=book.saved_only ? "SAVED" : !total ? "LOG" : !live ? "EARLIER" : j.conversation ? "LIVE" : "LATEST";
     const auto accent=j.x2&&live ? blend(p.hot,white,54) : gold;
     badge(c,69,204,accent);
     label(host,strong26,98,213,status,160,accent);
@@ -118,7 +138,13 @@ void View::dialogue(const Journal& j,const Host* host) {
         if (total>1) range+=" - "+std::to_string(end);
         range+=" of "+std::to_string(total);
     }
-    label(host,body31,301,214,range,548);
+    label(host,body31,301,214,range,258);
+    if (j.x2) panel(c,p,585,170,267,65,book.saved_only,true);
+    else if (!overlay(menu,host,c.pixels.data(),W,H,{585,170,267,65},Overlay::Strip))
+        plate(c,585,170,267,65,book.saved_only);
+    ribbon(c,623,202,book.saved_only,p.mist);
+    const auto toggle=book.saved_only?"ALL LINES":"SAVED  "+std::to_string(book.saved_count());
+    label(host,strong26,746,212,toggle,184,book.saved_only?gold:white,Center);
     if (j.x2)panel(c,p,892,170,299,65,false,true);
     else if (!overlay(menu,host,c.pixels.data(),W,H,{892,170,299,65},Overlay::Strip))
         plate(c,892,170,299,65);
@@ -126,7 +152,7 @@ void View::dialogue(const Journal& j,const Host* host) {
     label(host,strong26,1166,212,j.follow?"ON":"OFF",70,j.follow?gold:p.mist,Right);
     for (int i=0;i<3;i++) {
         const int x=i==0?43:i==1?444:846;
-        const bool enabled=i==0?book.previous():!live;
+        const bool enabled=i==0?book.previous():i==1?book.older!=0:!live;
         if (j.x2)panel(c,p,x,850,348,82,enabled&&i==2,true);
         else if (!overlay(menu,host,c.pixels.data(),W,H,{x,850,348,82},Overlay::Strip))
             plate(c,x,850,348,82,enabled&&i==2);
@@ -145,6 +171,14 @@ void View::dialogue(const Journal& j,const Host* host) {
         c.grad(43,253,1154,578,0x272744,0x383b65,216,192);
         c.fill(43,253,1154,1,p.edge,178);
     }
+    if (!end && book.saved_only) {
+        c.disc(620,431,116,gold,55,true);
+        c.ring(620,431,45,1.5f,gold,167);
+        ribbon(c,620,431,true,gold);
+        label(host,display55,620,563,"No saved lines",1000,white,Center);
+        label(host,body34,620,634,"Tap a ribbon in All Lines to keep a line for this session.",1090,p.mist,Center);
+        return;
+    }
     if (!end) {
         portrait_frame(c,p,j.x2,620,424,86,p.hot,true);
         emblem(c,620,424,49,12,white);
@@ -156,7 +190,7 @@ void View::dialogue(const Journal& j,const Host* host) {
     const bool first=end-begin==1;
     const int step=end-begin==2?206:152;
     for (size_t i=begin;i<end;i++) {
-        const auto& item=book.entries[i];
+        const auto& item=book.visible()[i];
         const int y=253+step*int(i-begin);
         const bool focus=i+1==end;
         const int height=focus?831-y:step;
@@ -194,7 +228,9 @@ void View::dialogue(const Journal& j,const Host* host) {
             }
         }
 
+        ribbon(c,1146,y+42,book.marked(item),pale);
         const int right=j.x2?1159:1100;
+        const int clock_right=1084;
         const int left=first?620:focus?316:196;
         const int text_width=first?2*(right-left):right-left;
         auto lines=item.lines;
@@ -206,7 +242,7 @@ void View::dialogue(const Journal& j,const Host* host) {
         int baseline;
         if (first) {
             const auto name=fit_name(strong46,item.speaker,text_width);
-            label(host,body24,right,302,time,clock_width,p.mist,Right);
+            label(host,body24,clock_right,302,time,clock_width,p.mist,Right);
             label(host,strong46,left,610,name,text_width,name_color,Center);
             const int rule=name.empty()?589:633;
             baseline=rule+54+pitch/2*(3-count);
@@ -215,11 +251,11 @@ void View::dialogue(const Journal& j,const Host* host) {
             if (j.x2)c.sparkle(620,rule,10,tint,221);
         } else {
             const auto& face=focus?strong46:strong32;
-            const int width=right-left-(time.empty()?0:clock_width+18);
+            const int width=clock_right-left-(time.empty()?0:clock_width+18);
             const auto name=fit_name(face,item.speaker.empty()?"Subtitle":item.speaker,width,item.continuation);
             const int title=cy-(focus?14:9)-pitch/2*(count-1);
             label(host,face,left,title,name,width,name_color,Left,item.speaker.empty()?211:255);
-            label(host,body24,right,title-(focus?4:1),time,clock_width,p.mist,Right);
+            label(host,body24,clock_right,title-(focus?4:1),time,clock_width,p.mist,Right);
             if (focus) {
                 c.hgrad(left,title+17,text_width,j.x2?2:1,tint,p.mist,222,28);
                 if (j.x2)c.sparkle(left+6,title+17,6,tint,198);

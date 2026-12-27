@@ -1,4 +1,5 @@
 #include "view.h"
+#include "journal_icons.h"
 #include "digits.h"
 #include "overlay.h"
 
@@ -186,7 +187,134 @@ void View::member(const Member& m,const Recent& recent,int y,int h,int idx,bool 
     field_stat(c,menu,font,host,x2,1,cy+gap,m.mp,m.max_mp);
 }
 
+// Keep the chosen ally visible while statuses change. The two equipment
+// slots use the same owner checks and game text as Loadout.
+void View::status(const Journal& j,const Host* host){
+    const auto& f=j.frame;
+    const int index=j.profile.index;
+    const auto& m=f.party[index];
+    const auto& recent=j.recent[index];
+    const bool ko=m.max_hp&&!m.hp;
+    const Color tint=ko?0xff9894:j.x2?p.hot:p.spark;
+    auto fit=[&](const Face& face,int x,int y,string s,int width,Color color,Align align=Left){
+        if(Canvas::width(face,s)>width){
+            while(!s.empty()&&Canvas::width(face,s+"...")>width)s.pop_back();
+            s+="...";
+        }
+        label(host,face,x,y,s,width,color,align);
+    };
+    pointer(j.x2,host,86,204,-1);
+    label(host,strong36,132,216,"Party",149,gold);
+    c.fill(300,186,1,36,p.edge,145);
+    label(host,body34,337,216,m.active?"Front line":"Reserve",245);
+    if(ko)label(host,strong36,645,216,"KO",94,tint);
+    page_number(j,host);
+
+    if(j.x2)window(c,p,43,257,1154,427);
+    else{
+        c.grad(43,257,1154,427,0x414679,0x151731,222,245);
+        overlay(menu,host,c.pixels.data(),W,H,{43,257,1154,427},Overlay::Stat,122);
+        c.hgrad(43,257,1154,2,p.mist,p.edge,206,74);
+        c.fill(43,681,1154,2,p.edge,145);
+    }
+    // The portrait halo is inset to clear the nameplate below it.
+    const int cx=258,cy=415,r=121;
+    c.disc(cx,cy,204,tint,148,true);
+    c.arc(cx,cy,152,152,205,335,1.8f,p.edge,121);
+    c.arc(cx,cy,152,152,25,155,1.8f,p.edge,121);
+    for(int d:{-1,1}){
+        c.gem(cx+157*d,cy,6,9,gold);
+        c.line(cx+164*d,cy,cx+193*d,cy,1.5f,p.mist,175);
+    }
+    orb(c,cx,cy,r+2,tint);
+    if((j.x2&&!m.status)||!m.name||!portraits.draw(host,j.x2,m.name,c.pixels.data(),W,H,cx,cy,r,m.status))
+        emblem(c,cx,cy,75,class_icon(m.name),white);
+    character_trim(c,p,cx,cy,r,j.x2,tint);
+    const bool subtitle=m.status&&*m.status;
+    fit(j.x2?display55:strong54,cx,subtitle?613:635,m.name?m.name:"Party member",378,white,Center);
+    if(subtitle)fit(body34,cx,656,m.status,374,p.mist,Center);
+    c.grad(467,276,1,194,p.edge,p.mist,0,161);
+    c.grad(467,470,1,194,p.mist,p.edge,161,0);
+
+    for(int i=0;i<2;i++){
+        const int y=339+i*136;
+        const auto value=i?m.mp:m.hp,limit=i?m.max_mp:m.max_hp;
+        const int change=i?recent.mp.amount:recent.hp.amount;
+        const bool valid=limit&&value<=limit;
+        const Color color=i?(j.x2?0x85eaca:0xc296ff):valid&&value*4<limit?0xff9381:j.x2?0xffd563:0x76edbf;
+        if(!stats[j.x2][i].draw(c,menu,host,513,y-35,42))
+            label(host,strong46,513,y,i?"MP":"HP",109,color);
+        if(!valid||!digits(c,menu,host,j.x2,value,943,y+5,49))
+            label(host,strong54,943,y,valid?to_string(value):"--",234,white,Right);
+        c.line(976,y+4,995,y-37,2.5f,p.mist,185);
+        label(host,body38,1150,y,valid?to_string(limit):"--",146,p.mist,Right);
+        bar(c,513,y+17,637,15,valid?float(value)/limit:0,color);
+        if(!valid)continue;
+        const string delta=(change>0?"+":"")+to_string(change);
+        const string missing=value==limit?"Full":number(limit-value)+" to full";
+        label(host,strong26,514,y+66,to_string(100*value/limit)+"%",122,color);
+        if(change)label(host,strong29,832,y+66,delta,157,change>0?0x9dffce:0xffb296,Center);
+        label(host,body28,1150,y+66,missing,231,p.mist,Right);
+    }
+    rail(c,p,506,568,651);
+    if(j.x2){
+        if(!level.draw(c,menu,host,514,598,38))label(host,strong36,514,630,"Lv.",81,gold);
+        label(host,strong40,595,630,m.level>0?to_string(m.level):"--",115);
+        if(f.chapter>0){
+            if(!chapter.draw(c,menu,host,909,597,40))label(host,strong36,909,630,"Chapter",162,gold);
+            label(host,strong40,1150,630,to_string(f.chapter),65,white,Right);
+        }
+    }else{
+        if(!overdrive.draw(c,menu,host,514,592,30))
+            label(host,strong36,514,620,"Overdrive",290,gold);
+        label(host,strong32,1150,620,m.gauge>=0?to_string(m.gauge)+"%":"--",160,gold,Right);
+        bar(c,513,639,637,12,std::max(0,m.gauge)*.01f,m.gauge==100?gold:0xfc944d);
+    }
+    Loadout cursor;
+    cursor.section=1;
+    cursor.wearer=index;
+    const auto outfit=cursor.outfit(j);
+    for(int i=0;i<2;i++){
+        const int x=43+i*583,k=outfit.worn[i];
+        if(j.x2)window(c,p,x,700,571,232);
+        else{
+            c.grad(x,700,571,232,p.field,p.abyss,205,239);
+            c.fill(x,700,571,1,p.edge,177);
+            c.fill(x,931,571,1,ink,236);
+        }
+        c.hgrad(x+1,702,568,55,ink,p.dusk,171,73);
+        emblem(c,x+43,730,22,j.x2?7:i?6:3,gold);
+        label(host,strong29,x+83,741,j.x2?"Accessory "+to_string(i+1):i?"Armor":"Weapon",410,gold);
+        if(outfit.wearer!=index||k<0){
+            label(host,body34,x+34,817,outfit.wearer==index?"Empty":"Unavailable",495,p.edge);
+            continue;
+        }
+        const auto& piece=f.loadout.gear[k];
+        const auto name=gear_names.name(host,f.game,piece);
+        fit(strong36,x+32,809,name.empty()?"Item "+to_string(k+1):name,512,white);
+        if(j.x2){
+            auto text=gear_names.detail(host,f.game,piece);
+            size_t at=text.size();
+            while(at!=string::npos&&Canvas::width(body28,text.substr(0,at))>507)
+                at=at?text.rfind(' ',at-1):string::npos;
+            fit(body28,x+33,858,text.substr(0,at),507,p.mist);
+            if(at<text.size())fit(body28,x+33,895,text.substr(at+1),507,p.mist);
+        }else{
+            if(!piece.slots)label(host,body28,x+32,858,"No ability slots",441,p.mist);
+            for(int s=0;s<std::min<int>(piece.slots,4);s++){
+                const int u=x+40+259*(s%2),v=852+43*(s/2);
+                auto id=piece.abilities[s];
+                c.ring(u,v,9,2,id?gold:p.edge);
+                if(id)c.disc(u,v,5,gold);
+                auto ability=id?spira::loadout::ability(f.game,id):"Empty slot";
+                fit(body24,u+20,v+8,ability.empty()?"Unknown":ability,218,id?white:p.edge);
+            }
+        }
+    }
+}
+
 void View::party(const Journal& j,const Host* host){
+    if(j.profile.open()&&j.profile.index<j.frame.count){status(j,host);return;}
     const auto& f=j.frame;
     int from=j.party_page*3,n=std::min(3,f.count-from);
     int active=0;
@@ -228,7 +356,7 @@ void View::party(const Journal& j,const Host* host){
         const int done=j.done(0), total=tracker::group(j.x2,0).size;
         c.grad(43,606,1154,206,p.field,p.abyss,141,207);
         c.hgrad(43,606,1154,1,p.mist,p.edge,198,54);
-        emblem(c,104,667,32,1,p.mist);
+        journal_icon(c,104,667,32,j.x2,0,p.mist);
         label(host,j.x2?display47:strong40,167,682,"Journey",290);
         label(host,strong32,1165,679,to_string(done)+" / "+to_string(total),186,gold,Right);
         rail(c,p,68,750,1092);

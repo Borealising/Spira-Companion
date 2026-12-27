@@ -1,5 +1,5 @@
 #include "dsmod_module_extensions.h"
-#include "ui/view.h"
+#include "ui/motion.h"
 #include "atlas/memory.h"
 #include "atlas/field.h"
 #include "x/reader.h"
@@ -28,7 +28,8 @@ bool same_member(const Member& a,const Member& b) {
         a.level==b.level;
 }
 bool visible_delta(const Journal& a,const Journal& b) {
-    if(a.tab!=b.tab||a.list!=b.list||a.x2!=b.x2||a.slot()!=b.slot()||a.offset()!=b.offset()||
+    if((a.launcher()||a.tab==Tab::Home)&&a.reduced_motion!=b.reduced_motion)return true;
+    if(a.program!=b.program||a.tab!=b.tab||a.list!=b.list||a.x2!=b.x2||a.slot()!=b.slot()||a.offset()!=b.offset()||
        a.active()!=b.active()||a.frame.game!=b.frame.game)return true;
     if(a.tab==Tab::Map)return a.chart().revision!=b.chart().revision||
         (a.chart().inside()&&(a.marker!=b.marker||!(a.scene==b.scene)));
@@ -52,8 +53,15 @@ bool visible_delta(const Journal& a,const Journal& b) {
     for(int i=0;i<tracker::groups(a.x2);i++){
         if(a.marks(i)!=b.marks(i)||a.automatic(i)!=b.automatic(i))return true;
     }
-    if(a.tab!=Tab::Party||!a.active())return false;
+    if(a.tab==Tab::Home){
+        if(a.follow!=b.follow||a.frame.location!=b.frame.location||
+           a.chart().revision!=b.chart().revision||a.chart().saved.count()!=b.chart().saved.count()||
+           a.book().saved_count()!=b.book().saved_count()||
+           a.reports[a.x2].latest.revision!=b.reports[b.x2].latest.revision)return true;
+    }else if(a.tab!=Tab::Party)return false;
+    if(!a.active())return false;
     const auto& x=a.frame;const auto& y=b.frame;
+    if(a.profile.open()&&a.profile.changed(x,y))return true;
     if(x.mode!=y.mode||x.count!=y.count||x.gil!=y.gil||x.play_seconds/60!=y.play_seconds/60||
        x.chapter!=y.chapter||x.progress_percent!=y.progress_percent)return true;
     if((a.x2?x.dresspheres:x.primers)!=(b.x2?y.dresspheres:y.primers))return true;
@@ -67,12 +75,16 @@ bool visible_delta(const Journal& a,const Journal& b) {
     return false;
 }
 struct Key {int game,group,bit;std::string bind;};
-struct Page {Journal journal;uint64_t version=0;};
+struct Page {Journal journal;uint64_t version=0,content=0;int phase=Motion::end;};
 struct State {
     x::Reader xreader;
     x2::Reader yreader;
     Journal now, painted;
     View art;
+    Motion motion;
+    uint64_t content=0;
+    int phase=Motion::end;
+    std::chrono::steady_clock::time_point entered{};
     atlas::Camera camera;
     atlas::Memory visits;
     atlas::Field field;
@@ -84,6 +96,7 @@ struct State {
     std::atomic<uint64_t> delivered{0};
     unsigned stale=0, missing=0, settle=0;
     bool moving=false;
+    Tab tapped=Tab::Collection;
     // The host retains the last frame while the worker rasterizes its successor.
     // The hit targets must not point at a different checklist under those pixels.
     // After the worker copies an image, leave a tick for Peanuts to drain its queue.
@@ -91,6 +104,11 @@ struct State {
     bool accept(const char* op,int64_t arg){
         if(!op||(!ready()&&std::strcmp(op,"tab")&&std::strcmp(op,"game")))return false;
         if(now.launcher()&&std::strcmp(op,"browse"))return false;
+        // A new subtitle can shift all three ribbons between sample and
+        // publish. Never bookmark a different speaker under the held image.
+        if(!std::strcmp(op,"history")&&arg>=4&&
+           (now.book().revision!=painted.book().revision||now.book().older!=painted.book().older))
+            return false;
         if(!std::strcmp(op,"outfit")){
             if(now.tab!=Tab::Loadout||!now.loadout.pick(now,arg))return false;
             moving=true;
@@ -124,7 +142,8 @@ struct State {
         const bool name=now.name_open,hint=now.hint_open,list=now.list_open;
         const bool game=now.x2;
         if(!now.act(op,n))return false;
-        moving=moving||now.tab==Tab::Map||now.tab==Tab::Loadout||old_tab!=now.tab||old_slot!=now.slot()||old_row!=now.selected()||
+        tapped=!std::strcmp(op,"tab")&&old_tab!=now.tab?now.tab:Tab::Collection;
+        moving=moving||now.tab==Tab::Dialogue||now.tab==Tab::Map||now.tab==Tab::Loadout||old_tab!=now.tab||old_slot!=now.slot()||old_row!=now.selected()||
                name!=now.name_open||hint!=now.hint_open||list!=now.list_open||game!=now.x2;
         return true;
     }
@@ -156,10 +175,12 @@ struct State {
         visits.restore(h,now.charts);
         const int current=now.slot();
         const bool full=flags_page!=current;
-        if(full || (now.group()>=0 && t-last_flags>=std::chrono::milliseconds(90))){
+        if(full || ((now.group()>=0||now.launcher()||now.tab==Tab::Home) && t-last_flags>=std::chrono::milliseconds(90))){
             last_flags=t;
             flags_page=current;
-            read_flags(h,full);
+            if(full||now.group()>=0)read_flags(h,full);
+            if(h.get_i64&&(full||now.launcher()||now.tab==Tab::Home))
+                now.reduced_motion=h.get_i64(h.userdata,"@flag:spira.reduce_motion",0)>0;
         }
         // The position is lighter than the party and dialogue readers.
         // Stop it completely outside the active, visible floor.
@@ -190,11 +211,11 @@ struct State {
             }
             field.sample(h,now.x2?yreader.program():xreader.program(),now.frame,now.scene,&layout);
         };
-        if(t-last<std::chrono::milliseconds(185)){position();return;}
+        if(t-last<std::chrono::milliseconds(now.program==Game::Unknown?60:185)){position();return;}
         const bool gap=stale||t-last>std::chrono::milliseconds(700);
         last=t;
         Frame f{};
-        const bool inventory=now.tab==Tab::Loadout&&now.loadout.section!=2;
+        const bool inventory=now.profile.open()||(now.tab==Tab::Loadout&&now.loadout.section!=2);
         // A verified game may spend minutes on its own title screen
         // before it has a party. Only an absent program returns to the
         // collection. Ignore brief gaps during loads on either screen.
@@ -234,17 +255,34 @@ struct State {
             now.x2==painted.x2&&now.chart().inside()&&painted.chart().inside()&&
             now.chart().revision==painted.chart().revision;
         const bool drawing=same_floor&&(settle||delivered.load(std::memory_order_acquire)<sequence);
-        if(sequence==0||moving||(!drawing&&visible_delta(now,painted))){
+        const bool change=sequence==0||moving||(!drawing&&visible_delta(now,painted));
+        const auto clock=std::chrono::steady_clock::now();
+        // At most one cosmetic frame in flight. Skip missed frames on a slow
+        // device, and never let an effect delay a touch or a live update.
+        int next=phase;
+        if(change&&sequence&&tapped==now.tab&&now.program==painted.program&&
+           !now.reduced_motion&&!now.launcher()){
+            next=0;
+            entered=clock;
+        }else if(change||now.reduced_motion){
+            next=Motion::end;
+        }else if(phase<Motion::end&&delivered.load(std::memory_order_acquire)>=sequence){
+            auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(clock-entered);
+            next=int(std::min<int64_t>(Motion::end,elapsed.count()/Motion::interval));
+        }
+        if(change||next!=phase){
+            phase=next;tapped=Tab::Collection;
             const uint64_t id=++sequence;
             if(moving||id==1||now.slot()!=painted.slot()||now.x2!=painted.x2||
+               (now.tab==Tab::Dialogue&&now.book().revision!=painted.book().revision)||
                (now.tab==Tab::Map&&now.chart().revision!=painted.chart().revision)||
                (now.group()>=0&&now.automatic(now.group())!=painted.automatic(now.group()))){
                 required=id;settle=2;moving=false;
             }
-            painted=now;
+            if(change){painted=now;content=id;}
             {
                 std::lock_guard<std::mutex> guard(lock);
-                pending[id%pending.size()]={now,id};
+                pending[id%pending.size()]={painted,id,content,phase};
             }
             std::snprintf(token,sizeof(token),"module:spira:%llu",static_cast<unsigned long long>(id));
         }
@@ -253,6 +291,11 @@ struct State {
         auto d=h.userdata;
         h.begin_output(d);
         h.publish_text(d,"spira.frame",token);
+        h.publish_i64(d,"spira.animating",phase<Motion::end);
+        h.publish_i64(d,"spira.members",interactive&&now.tab==Tab::Party&&now.active()?
+                      now.profile.gate(now.frame,now.party_page):0);
+        h.publish_i64(d,"spira.guidehome",interactive&&now.tab==Tab::Home&&!now.active());
+        h.publish_i64(d,"spira.hub",interactive&&now.tab==Tab::Home);
         h.publish_i64(d,"spira.launcher",interactive&&now.launcher());
         h.publish_i64(d,"spira.navigation",!now.launcher());
         h.publish_i64(d,"spira.waiting",interactive&&now.slot()==2);
@@ -346,14 +389,14 @@ EdenDsmodBool image(void* p,const Host* host,const char* key,void* receiver,Eden
     }
     if(!version)return false;
     auto& state=*static_cast<State*>(p);
-    Journal snap;
+    Page snap;
     {
         std::lock_guard<std::mutex> guard(state.lock);
         const auto& item=state.pending[version%state.pending.size()];
         if(item.version!=version)return false;
-        snap=item.journal;
+        snap=item;
     }
-    const auto& pixels=state.art.paint(snap,host).pixels;
+    const auto& pixels=state.motion.frame(state.art,snap.journal,host,snap.content,snap.phase).pixels;
     sink(receiver,W,H,reinterpret_cast<const uint8_t*>(pixels.data()),pixels.size()*4);
     // A late request for an old image never acknowledges a newer page.
     {

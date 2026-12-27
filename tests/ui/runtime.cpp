@@ -77,11 +77,17 @@ static void collection(){
     for(auto game:{Game::X,Game::X2}){
         const bool sequel=game==Game::X2;
         // Browsing notes must never launch a game or mark any room visited.
-        assert(j.act("browse",!sequel)&&j.tab==Tab::Journal&&j.x2!=sequel);
-        assert(j.act("tab",int(Tab::Party))&&j.launcher());
+        assert(j.act("browse",!sequel)&&j.tab==Tab::Home&&j.x2!=sequel);
+        assert(j.act("hub",4)&&j.group()==0);
+        assert(j.act("tab",5)&&!j.launcher()&&j.x2!=sequel);
+        assert(j.act("tab",2));
         j.set_program(game);
         assert(!j.launcher()&&!j.active()&&j.x2==sequel&&!j.chart().live());
-        assert(!j.act("browse",0));
+        assert(j.tab==Tab::Home&&!j.act("browse",0));
+        assert(j.act("hub",5)&&j.group()==1);
+        j.set_program(game);
+        assert(j.group()==1);
+        assert(j.act("tab",0));
         assert(j.act("shortcut",0)&&j.group()==0);
         assert(j.act("tab",int(Tab::Party)));
         assert(j.act("shortcut",1)&&j.tab==Tab::Journal&&j.group()<0);
@@ -91,7 +97,10 @@ static void collection(){
         j.observe(f);
         assert(j.active()&&!j.chart().live());
         j.observe(f);
-        assert(j.act("tab",int(Tab::Map))&&j.chart().raw_room()==f.location);
+        assert(j.act("tab",5)&&j.act("hub",1)&&j.profile.open());
+        assert(j.act("tab",5)&&j.act("hub",6)&&j.loadout.section==2);
+        assert(j.act("tab",5)&&j.act("hub",7)&&j.book().saved_only);
+        assert(j.act("tab",5)&&j.act("hub",0)&&j.chart().raw_room()==f.location);
         assert(j.act("tab",int(Tab::Party)));
         j.observe({});
         assert(!j.launcher()&&!j.active()); // The program still owns the title screen.
@@ -147,7 +156,7 @@ static void book() {
     assert(j.tab==Tab::Dialogue&&j.conversation);
     assert(j.book().entries.front().lines[0]=="One more");
     for(int n=1;n<=15;n++)speak("");
-    assert(j.tab==Tab::Party);
+    assert(j.tab==Tab::Home);
     j.act("tab",2);j.act("group",0);speak("Two");
     assert(j.tab==Tab::Journal&&j.group()==0);
     j.act("tab",4);assert(j.act("history",2)&&!j.follow);
@@ -229,7 +238,7 @@ static void abi(){
         api->tick(state,&m.host);
         api->tick(state,&m.host);
     };
-    api->sample(state,&m.host);assert(m.read_flags==250+2*atlas::Visits::words);
+    api->sample(state,&m.host);assert(m.read_flags==251+2*atlas::Visits::words);
     render();
     auto old=m.token;
     api->tick(state,&m.host);assert(old==m.token);
@@ -243,8 +252,11 @@ static void abi(){
     assert(!ext->on_action(state,"tab",1)&&!ext->on_action(state,"game",0));
     assert(!ext->on_action(state,"shortcut",0)&&!ext->on_action(state,"browse",2));
     action("browse",0);
+    assert(m.values["spira.hub"]&&!m.values["spira.animating"]);
+    action("tab",2);
+    assert(m.values["spira.animating"]);
     assert(!m.values["spira.launcher"]&&m.values["spira.navigation"]&&m.values["spira.overview"]);
-    action("group",1);assert(m.values["spira.row.0"]==10100);
+    action("group",1);assert(!m.values["spira.animating"]);assert(m.values["spira.row.0"]==10100);
     assert(ext->on_action(state,"turn",-1));
     assert(!ext->on_action(state,"reveal",1));
     api->tick(state,&m.host);
@@ -263,7 +275,7 @@ static void abi(){
     assert(!ext->load_image(state,&m.host,old.c_str(),&m,Mock::sink));
     action("history",2);action("game",1);action("tab",2);action("group",0);
     assert(m.values["spira.row.0"]==20000&&!m.values["spira.history"]);
-    assert(m.images==11);
+    assert(m.images==12);
     assert(m.values["spira.back"]);
     action("group",-1);
     action("tab",1);
@@ -293,10 +305,12 @@ static void abi(){
     action("loadout",1);
     assert(!m.values["spira.outfit"]&&!ext->on_action(state,"outfit",0));
     action("loadout",2);
-    action("tab",0);
-    assert(m.values["spira.launcher"]&&!m.values["spira.loadout"]);
-    action("browse",1);
-    assert(m.values["spira.overview"]&&!m.values["spira.launcher"]);
+    action("tab",5);
+    assert(m.values["spira.hub"]&&!m.values["spira.launcher"]&&!m.values["spira.loadout"]);
+    action("game",0);
+    assert(m.values["spira.hub"]&&!m.values["spira.animating"]);
+    action("hub",4);
+    assert(m.values["spira.back"]&&!m.values["spira.animating"]);
     api->destroy(state);
 }
 int main(){

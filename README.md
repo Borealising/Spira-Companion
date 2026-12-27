@@ -1,8 +1,8 @@
 # Spira
 
-A touch companion for **Final Fantasy X / X-2 HD Remaster** on [Peanuts Native](https://github.com/igawa6/peanuts-native). Keep the game on the top screen and use the lower screen for party stats, local maps, equipment, recent conversations and a spoiler-friendly journal. X uses a blue-grey menu with a contextual HELP strip. X-2 uses a rose menu and colored battle rows.
+A touch companion for **Final Fantasy X / X-2 HD Remaster** on [Peanuts Native](https://github.com/igawa6/peanuts-native) and [Eden Duo](https://github.com/igawa6/eden-duo). Keep the game on the top screen and use the lower screen for party stats, local maps, equipment, recent conversations and a spoiler-friendly journal. X uses a blue-grey menu with a contextual HELP strip. X-2 uses a rose menu and colored battle rows.
 
-**Development build 0.2.1** adds a collection home screen, Map and Loadout for both main adventures. The release link and the on-device screenshots below cover the earlier 0.2.0 build.
+**Spira 1.1.0** adds a game-specific Home, maps, equipment, ally status and dialogue bookmarks. [Download the installable ZIP](https://github.com/Borealising/Spira-Companion/releases/download/v1.1.0/0100BC300CB48000-Spira-1.1.0.dsmod.zip) or [read the changelog](CHANGELOG.md). The screenshots below show version 0.2.0.
 
 ## Preview
 
@@ -30,19 +30,30 @@ Spira targets the English Switch collection **1.0.0**, title ID `0100BC300CB4800
 
 ## Using the lower screen
 
-**At the collection menu**, choose your game on the main screen. Spira’s Home screen lets you browse either game’s journal while you decide. Tap **Home** to return. These shortcuts only open notes.
+**At the collection menu**, choose X or X-2 on the main screen. Once Spira recognizes the game, it automatically opens the matching Home, even if you were browsing the other adventure. You can also tap either game on the lower screen to browse its companion without sending input to the game.
 
-**After you choose X or X-2**, Spira switches to that game’s Party screen as soon as it recognizes the program. This can take about 12 seconds on Eden Duo. The waiting message stays until you load a save or start a new game. The first tab now says **Party**.
+**Home** keeps the selected adventure. Switch between X and X-2 at the upper right. Before loading a save, Home shows journal checkmarks, saved map visit counts and a shortcut to the dialogue setting. Once the party loads, it shows the current location when recognized, portraits, HP, MP, gil and play time. At the start of combat, Home switches to Party. Tap Home during battle to inspect the current fight.
+
+**Transitions** adds a small 150 ms glint to a newly selected bottom tab. Tap the setting on Home to switch it off for both games. Automatic navigation, game changes and actions within a page stay still.
 
 | Page | How to use it |
 | --- | --- |
-| **Party** | See HP, MP, active members and reserves. In combat, HP and MP sit side by side. Each bar shows the latest signed change and the maximum below it. Red means a loss and green means a gain. The number clears after about 2.5 seconds. Use the arrows for a longer party. |
+| **Home** | Tap the location to open Map, a portrait for status, or a record to open Journey, primers or dresspheres, battle observations, or saved dialogue. |
+| **Party** | See HP, MP, active members and reserves. In combat, HP and MP sit side by side. Each bar shows the latest signed change and the maximum below it. Red means a loss and green means a gain. The number clears after about 2.5 seconds. Tap an ally to inspect their status and both equipment slots. Use the arrows to switch allies or **Party** to return to the formation. |
 | **Map** | See the current room when supported. **Region** shows links between visited stops. **World** shows explored regions. **Here** returns to your current location. |
 | **Journal** | Choose **Journey** for milestones or pick one of seven collections. Tap a circle to change a manual checkmark. The lower strip reveals the selected entry and its hint in separate steps. |
 | **Loadout** | Browse **Items**, inspect **Equipment**, or open **Battle report** to review the current and most recent observed fights. |
-| **Dialogue** | Browse the current session with **Earlier**, **Later** and **Latest**. **Auto open** follows new supported subtitles from Party and returns after a pause. During combat the party stays in view. |
+| **Dialogue** | Browse the current session with **Earlier**, **Later** and **Latest**. Tap a ribbon beside a line to save it, then open **Saved** to review it. **Auto open** follows new supported subtitles from Home or Party and returns after a pause. During combat the party stays in view. |
 
 Choose **X** or **X-2** at the top to browse that game's notes. Tap **Party** to return to the game in progress.
+
+### Checking an ally
+
+Tap a party member during exploration or battle. Each gauge shows the percentage remaining and how much HP or MP would bring the character back to full. X shows Overdrive, weapon and armor. X-2 shows level, chapter and accessories. Equipment details appear when the game supplies them. If the party changes, Spira follows the selected ally by name and closes the detail page if it can no longer identify them. Automatic conversation pop-ups pause while inspecting an ally.
+
+### Saving lines
+
+Tap a ribbon to keep a subtitle, including continuation cards. Tap it again to remove it. **All Lines** returns to your reading position and **Latest** returns to the live log. Each game has room for up to 96 saved cards in memory, separate from its rolling history. Loading a game more than five seconds earlier on the play clock or ending the session clears the bookmarks.
 
 ### Reading a map
 
@@ -95,8 +106,10 @@ python build.py --ndk /path/to/android-ndk
 
 The font setup downloads three pinned, SHA-256-checked typefaces from [Google Fonts](https://github.com/google/fonts). With the dependencies and fonts installed the build runs offline. The previews use invented data and drawn emblems. Both build commands run the host tests. The Android build also checks its exported symbols, manifest and archive.
 
-1. Close the running game. Copy `dist/0100BC300CB48000-Spira-0.2.1.dsmod.zip` to the handheld. Keep the archive zipped.
-2. In Peanuts Native, go to **Settings → App → Companions → Import a file**. Pick the archive you built.
+For an interactive preview, run `python tools/preview.py` after installing the host dependencies and open [the local preview](http://127.0.0.1:8250/). Choose a scene from the sidebar and tap the lower screen. It uses the native renderer and touch layout with example data and default artwork. The preview keeps changes in memory until you stop it with Ctrl+C.
+
+1. Close the running game. Copy `dist/0100BC300CB48000-Spira-1.1.0.dsmod.zip` to the handheld. Keep the archive zipped.
+2. In Eden Duo, open the game’s **Addons → Install → Dual screen mod** and select the ZIP. In Peanuts Native, go to **Settings → App → Companions → Import a file**. Pick the archive you built.
 3. A local package can run native code. Review the source and trust only a package you recognize. Confirm **I trust this file** and **Install** when prompted.
 4. Launch the built collection. The panel follows the game you choose. See [Peanuts' companion guide](https://github.com/igawa6/peanuts-native/blob/dev/peanuts-docs/players/faq/companions.md) for screen placement and removal.
 
@@ -105,5 +118,7 @@ If the panel waits through gameplay, check the game version and program, then cl
 ## Project notes
 
 This independent project takes inspiration from the [Eden Duo companions](https://github.com/igawa6/eden-duo-companions), especially the character selection and conversation history in [Final Fantasy Resonance](https://github.com/igawa6/eden-duo-companions#final-fantasy-resonance). See [changes and test coverage](CHANGELOG.md), [X reader notes](tests/x/README.md), [X-2 reader notes](tests/x2/README.md) [portrait tests](tests/icons/README.md), [equipment notes](tests/loadout/README.md) and [atlas sources](src/atlas/sources.md). The atlas notes contain location spoilers.
+
+The journal symbols are adapted from [Tabler Icons v3.34.1](https://github.com/tabler/tabler-icons/tree/v3.34.1). Their [MIT license](src/ui/Tabler-MIT.md) is included in the installable archive.
 
 The original companion code is licensed under [GNU GPL version 3](LICENSE). The font inputs are distributed under the SIL Open Font License, included for [Barlow Semi Condensed](fonts/barlowsemicondensed/OFL.txt) and [Spectral](fonts/spectral/OFL.txt). The game and its artwork belong to their respective owners. This project contains no game files and has no affiliation with Square Enix or Nintendo.

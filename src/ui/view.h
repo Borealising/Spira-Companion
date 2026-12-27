@@ -32,6 +32,8 @@ class View {
     void list(const Journal&,const Host*);
     void pointer(bool,const Host*,int,int,int);
     void page_number(const Journal&,const Host*);
+    void status(const Journal&,const Host*);
+    void home(const Journal&,const Host*);
     void party(const Journal&,const Host*);
     void waiting(const Journal&,const Host*);
     void dialogue(const Journal&,const Host*);
@@ -40,6 +42,7 @@ class View {
     void map(const Journal&,const Host*);
     void member(const Member&,const Recent&,int,int,int,bool,bool,const Host*);
 public:
+    const Canvas& last()const{return c;}
     const atlas::Markers& markers()const{return pins;}
     const Canvas& paint(const Journal&,const Host* host=nullptr);
 };

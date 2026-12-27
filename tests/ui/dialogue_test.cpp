@@ -124,6 +124,68 @@ void pages(Game game) {
     assert(view.paint(j,&unavailable).pixels==fallback);
 }
 
+void bookmarks(Game game) {
+    Journal j;
+    Frame f;
+    f.game=game;
+    f.play_seconds=100;
+    f.mode=Mode::Field;
+    f.count=1;
+    auto tap=[&](int action){return j.act("history",action);};
+    auto line=[&](const std::string& s){say(j,f,"Scout",s);};
+    line("Wait");
+    assert(!tap(5) && tap(4) && j.book().saved_count()==1);
+    assert(!j.conversation);
+    line("Wait for the tide.");
+    line("Go!");
+    line("Wait for the tide.");
+    assert(tap(6) && tap(3));
+    const auto& book=j.book();
+    assert(book.saved_only && book.visible().size()==2 && !book.following());
+    assert(book.visible()[0].lines[0]=="Wait for the tide.");
+    assert(book.visible()[1].lines[0]=="Wait for the tide.");
+    assert(book.visible()[0].message!=book.visible()[1].message);
+    assert(tap(4) && book.saved_count()==1);
+    assert(tap(0) && book.following() && !book.marked(book.entries.front()));
+    assert(book.marked(book.entries.back()) && tap(4) && tap(5) && tap(3));
+    assert(book.visible()[1].lines[0]=="Go!");
+    assert(tap(3));
+    line("Here.");
+    assert(tap(-1) && tap(3));
+    line("More.");
+    assert(tap(3) && book.first()==0 && tap(0));
+    assert(tap(3));
+    for(int i=0;i<110;i++)line("Line "+std::to_string(i)+".");
+    assert(book.saved_only && book.visible().size()==3);
+    assert(book.visible()[1].lines[0]=="Go!" && !tap(1));
+    assert(tap(4) && tap(4) && tap(4) && !tap(4));
+    assert(book.saved_only && book.visible().empty());
+    View view;
+    view.paint(j);
+    j.act("tab",int(Tab::Party));
+    line("Open the log.");
+    assert(j.conversation && book.following());
+    line("W");
+    assert(tap(6));
+    line(std::string(sizeof f.line.text-1,'W'));
+    assert(tap(3) && book.saved_count()>3);
+    assert(tap(-1) && tap(5) && !book.saved_count() && !book.older);
+    assert(tap(0));
+    for(int n=0;n<110;n++){
+        line("Card "+std::to_string(n)+".");
+        assert(tap(6));
+    }
+    assert(tap(3) && book.visible().size()==History::capacity);
+    assert(book.visible().front().lines[0]=="Card 14.");
+    j.act("game",game==Game::X?1:0);
+    assert(!j.book().saved_count());
+    j.act("game",game==Game::X?0:1);
+    assert(tap(-1));
+    f.play_seconds=5;
+    line("Starting over.");
+    assert(!book.saved_count() && book.following() && book.last()==1);
+}
+
 void wrapping() {
     // The last word alone would fit on a second line. Move the word before
     // it as well, and keep every word when the lines are joined again.
@@ -140,6 +202,7 @@ int main() {
     for (Game game:{Game::X,Game::X2}) {
         identities(game);
         pages(game);
+        bookmarks(game);
     }
-    std::cout<<"Speaker visibility, costume changes and dialogue layouts passed\n";
+    std::cout<<"Session bookmarks, speaker visibility, costume changes and dialogue layouts passed\n";
 }

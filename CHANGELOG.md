@@ -1,6 +1,18 @@
 # Changes
 
-## 0.2.1 (in development)
+## 1.1.0
+
+- Tap a party member to check HP and MP deficits, recent battle changes, equipment and abilities. Switch allies with the arrows. Status follows the selected ally across formation changes.
+- Bookmark dialogue using the ribbon beside a line. Saved lines stay in memory separately for each game, even after they scroll out of the normal log.
+- Home and Party now have separate tabs. Selecting a game on the main screen opens the matching Home automatically. Home links to the map, ally status, Journey, primers or dresspheres, the current or latest battle and saved lines.
+- Only a bottom tab change triggers the small 150 ms highlight. The Transitions setting persists across sessions.
+- The journal uses 14 vector symbols adapted from Tabler Icons. The MIT notice ships with the module.
+- Run `python tools/preview.py` for an interactive local preview with seven sample scenes, including the title, field and battle screens for each adventure.
+- The version follows the upstream 1.0.0 test series. This release includes the standalone 0.2.1 work below.
+
+Host tests passed for the two game readers, six tabs, map, gear, dialogue, transitions and Android package. Interactive checks used sample data with both default and locally mounted artwork. Live testing of 1.1.0 on AYN Thor is pending.
+
+## 0.2.1 (development snapshot)
 
 - The collection has its own Home screen with shortcuts to both journals. Spira switches to the selected game’s Party screen before a save loads. The waiting message has no crest above it.
 - Adapted the [Eden Duo maintainers’ program lookup](https://github.com/igawa6/eden-duo-companions/pull/148#issuecomment-8097802370) for the standalone map readers. Spira checks the full program ID, searches up to 512 GiB above the main module and retries the last known location after brief interruptions. Android builds now target API 24.

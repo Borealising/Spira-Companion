@@ -25,6 +25,7 @@ int main(int argc,char** argv){
     for(auto game:{Game::X,Game::X2}){
         Journal waiting;
         waiting.set_program(game);
+        waiting.act("tab",0);
         render(game==Game::X?"waiting":"waiting-x2",waiting);
     }
     Frame x;
@@ -75,6 +76,8 @@ int main(int argc,char** argv){
     speak("Scout","One of them does.");
     speak("Navigator","Good. Keep it on your left until the water changes color. We'll meet you by the old harbor.");
     render("dialogue",j);
+    j.act("history",4);j.act("history",6);j.act("history",3);
+    render("saved",j);j.act("history",3);
     j.act("history",-1);render("earlier",j);
     j.act("tab",2);j.flags[0][4]=3;j.flags[0][2]=0xf;
     render("collections",j);
@@ -162,7 +165,13 @@ int main(int argc,char** argv){
             }
         }
         panel.observe(f);panel.act("gear_row",2);
+        auto home=panel;
+        home.act("tab",5);
+        render(which+"home",home);
         render(which+"items",panel);
+        auto status=panel;
+        status.act("tab",0);status.act("member",0);
+        render(which+"status",status);
         panel.act("loadout",1);
         render(which+"gear",panel);
         f.mode=Mode::Battle;

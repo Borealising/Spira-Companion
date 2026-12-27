@@ -20,7 +20,7 @@ FLAGS = ['-std=c++17', '-O2', '-fno-exceptions', '-fno-rtti', '-fvisibility=hidd
          '-Wall', '-Wextra', '-Werror']
 UI = sorted(p.relative_to(ROOT) for d in ('icons', 'ui', 'tracker', 'atlas', 'loadout')
             for p in (ROOT/'src'/d).glob('*.cpp'))
-VERSION = '0.2.1'
+VERSION = '1.1.0'
 
 def run(cmd):
     subprocess.run([str(x) for x in cmd], check=True)
@@ -34,6 +34,7 @@ def pack(output, filename, data, groups, version, package):
         'package.json': (json.dumps(meta, indent=1)+'\n').encode(),
         'dualscreen/manifest.json': (json.dumps(body, indent=1)+'\n').encode(),
         'dualscreen/'+PATH: data,
+        'dualscreen/licenses/Tabler-MIT.txt': (ROOT/'src/ui/Tabler-MIT.md').read_bytes(),
         'dualscreen/licenses/GPL-3.0.txt': (ROOT/'LICENSE').read_bytes(),
         'dualscreen/licenses/Barlow-OFL.txt': (ROOT/'fonts/barlowsemicondensed/OFL.txt').read_bytes(),
         'dualscreen/licenses/Spectral-OFL.txt': (ROOT/'fonts/spectral/OFL.txt').read_bytes(),

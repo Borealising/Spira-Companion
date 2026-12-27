@@ -25,6 +25,7 @@ int main(){
     for(auto game:{Game::X,Game::X2}){
         Journal waiting;
         waiting.set_program(game);
+        waiting.act("tab",0);
         const auto& pixels=view.paint(waiting,&host).pixels;
         assert(pixels!=launcher);
         // Keep the space above the waiting text clear of the old bright crest.

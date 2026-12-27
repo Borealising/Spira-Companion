@@ -1,4 +1,6 @@
 """Write a runtime-25 touch map. Completion actions are native persistent flags."""
+from tools.status import party_widgets
+
 TITLE = '0100BC300CB48000'
 BUILD = '1CE9F39DDB8A1A93D95309C346E66D9D00000000000000000000000000000000'
 PLATFORM = 'android-arm64-v8a'
@@ -29,8 +31,21 @@ def manifest(version, digest, group_sizes):
             w.update(hide_bind='spira.' + binding, keep_min=match, keep_max=match)
         widgets.append(w)
 
-    for i in range(5):
-        area((248*i, 957, 248, 123), 'tab', i, 'navigation')
+    party_widgets(area)
+    area((430,860,380,92), '', flag='spira.reduce_motion', need='launcher')
+    area((575,155,285,90), 'history', 3, 'history')
+    for i in range(3):
+        area((1096,253+152*i,101,152), 'history', 4+i, 'history')
+    for i, tab in enumerate((5,0,1,2,3,4)):
+        x = 1240*i//6
+        area((x,957,1240*(i+1)//6-x,123),'tab',tab,'navigation')
+    area((43,157,1154,88),'hub',0,'hub')
+    for i in range(3):
+        area((43+385*i,255,384,277),'hub',i+1,'hub')
+    for i in range(4):
+        area((43+584*(i%2),548+134*(i//2),570,124),'hub',4+i,'hub')
+    area((43,824,792,110),'hub',8,'guidehome')
+    area((838,824,359,110),'',flag='spira.reduce_motion',need='hub')
     area((871, 155, 330, 90), 'history', 2, 'history')
     area((42, 844, 350, 100), 'history', -1, 'earlier')
     area((443, 844, 350, 100), 'history', 1, 'later')
