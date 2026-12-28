@@ -10,7 +10,7 @@
 - Run `python tools/preview.py` for an interactive local preview with seven sample scenes, including the title, field and battle screens for each adventure.
 - The version follows the upstream 1.0.0 test series. This release includes the standalone 0.2.1 work below.
 
-Host tests passed for the two game readers, six tabs, map, gear, dialogue, transitions and Android package. Interactive checks used sample data with both default and locally mounted artwork. Live testing of 1.1.0 on AYN Thor is pending.
+Host tests passed for the two game readers, six tabs, map, gear, dialogue, transitions and Android package. Interactive checks used sample data with both default and locally mounted artwork. [AYN Thor tests](https://github.com/igawa6/eden-duo-companions/pull/148#issuecomment-8110764708) reached the first battle in both games on Eden Duo 1.4.2 and in X on a Peanuts Native test build.
 
 ## 0.2.1 (development snapshot)
 

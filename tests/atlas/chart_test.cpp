@@ -1,6 +1,7 @@
 // All facts here come from the companion's authored index, with generated
 // play clocks and memory. There is no device, save or game file access.
 #include "atlas/memory.h"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdlib>

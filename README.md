@@ -2,21 +2,21 @@
 
 A touch companion for **Final Fantasy X / X-2 HD Remaster** on [Peanuts Native](https://github.com/igawa6/peanuts-native) and [Eden Duo](https://github.com/igawa6/eden-duo). Keep the game on the top screen and use the lower screen for party stats, local maps, equipment, recent conversations and a spoiler-friendly journal. X uses a blue-grey menu with a contextual HELP strip. X-2 uses a rose menu and colored battle rows.
 
-**Spira 1.1.0** adds a game-specific Home, maps, equipment, ally status and dialogue bookmarks. [Download the installable ZIP](https://github.com/Borealising/Spira-Companion/releases/download/v1.1.0/0100BC300CB48000-Spira-1.1.0.dsmod.zip) or [read the changelog](CHANGELOG.md). The screenshots below show version 0.2.0.
+**Spira 1.1.0** adds a game-specific Home, maps, equipment, ally status and dialogue bookmarks. [Download the installable ZIP](https://github.com/Borealising/Spira-Companion/releases/download/v1.1.0/0100BC300CB48000-Spira-1.1.0.dsmod.zip) or [read the changelog](CHANGELOG.md). Spira is also available from the [Eden Duo companion catalog](https://github.com/igawa6/eden-duo-companions/releases/tag/final-fantasy-x-x-2-hd-remaster-1.1.0).
 
 ## Preview
 
 ### In game on AYN Thor
 
-These are screenshots of Spira on the Thor’s lower screen during battle. With the game loaded, Spira reads character portraits, fonts, battle numbers and menu textures directly from your copy of the game.
+These **Spira 1.1.0** screenshots come from the 1240 × 1080 lower screen of an AYN Thor running Eden Duo 1.4.2. Spira reads portraits, lettering, battle numbers and menu textures from your copy of the game. Select an image to see it at full size.
 
-| Final Fantasy X | Final Fantasy X-2 |
-| :---: | :---: |
-| ![Tidus and Auron in battle with portraits, HP, MP and Overdrive gauges](docs/screenshots/thor-party.png) | ![Rikku and Paine in battle with dressphere portraits, levels and recent HP and MP changes](docs/screenshots/thor-x2.png) |
+| X-2 · Home | X · Ally status | X-2 · Battle report |
+| :---: | :---: | :---: |
+| ![Rikku and Paine with shortcuts to Journey and Dresspheres](https://github.com/user-attachments/assets/9ec5ffab-8973-415b-bdc6-0694366702a6) | ![Tidus’s HP, MP, Overdrive and equipped gear](https://github.com/user-attachments/assets/1231cc60-2278-4416-ad94-e6186ad712d7) | ![Rikku and Paine’s HP and MP changes in battle](https://github.com/user-attachments/assets/c5d24e03-4ced-4748-8578-9cc92a4ffe06) |
 
 ### Default appearance without game files
 
-When game artwork is unavailable, Spira uses its own icons, drawn panels and bundled fonts. These examples use sample data. The download includes no game files.
+When game artwork is unavailable, Spira uses its own icons, drawn panels and bundled fonts. These older 0.2.0 examples use sample data. The download includes no game files.
 
 | Final Fantasy X · Dialogue | Final Fantasy X-2 · Collections |
 | :---: | :---: |
@@ -27,6 +27,8 @@ When game artwork is unavailable, Spira uses its own icons, drawn panels and bun
 ## Compatibility
 
 Spira targets the English Switch collection **1.0.0**, title ID `0100BC300CB48000`, on Android arm64 with DSMod runtime 25. It checks both the collection and the loaded game program before reading live data. It was developed on an AYN Thor with a 1240 × 1080 lower display.
+
+[Thor testing for 1.1.0](https://github.com/igawa6/eden-duo-companions/pull/148#issuecomment-8110764708) covered both games through the first battle on Eden Duo 1.4.2 and X on an isolated Peanuts Native build. X-2 on Peanuts Native remains untested for this version. The opening Zanarkand roadway displayed its layout without a player arrow.
 
 ## Using the lower screen
 
@@ -83,7 +85,7 @@ Tap an icon or use the arrows below the map. A fine line joins a crowded icon to
 - Story titles, uncollected entries and directions start hidden. Even a completed story checkpoint stays unnamed. An item that the game confirms you own can show its name.
 - Tap a row to select it, then tap **Reveal item name** or **Reveal milestone** at the bottom. Selecting another row covers the previous one. **Reveal list** opens all the names in that list until you leave it or tap **Hide list**. Hints always take a separate tap.
 - There are 139 entries for X and 111 for X-2. The two checklists track selected goals separately. X-2’s story percentage comes directly from the game and is independent of the checkmarks.
-- Automatic checks follow the current game state. X reads learned language volumes. X-2 reads acquired outfits. Manual checks are stored by the companion on this device and may carry across saves. They never change your game or save. The [tracker references](src/tracker/sources.md) contain spoilers.
+- Automatic checks follow the current game state. X reads learned language volumes. X-2 reads acquired outfits. Spira stores manual checks and visited rooms on this device. Both can carry across saves. They never change your game or save. The [tracker references](src/tracker/sources.md) contain spoilers.
 
 ### Live data and privacy
 
