@@ -1,6 +1,7 @@
 // Local preview host. Include the implementation so only this tool can feed
 // invented frames directly into the module. The Android ABI stays unchanged.
 #include "module.cpp"
+#include "profile_sample.h"
 #include <map>
 #include <memory>
 
@@ -30,6 +31,16 @@ void sample_scene(Journal& j, int scene) {
         f.party[0]={"Yuna","Songstress",643,850,86,96,-1,true,16};
         f.party[1]={"Rikku","Thief",522,720,37,52,-1,true,17};
         f.party[2]={"Paine","Warrior",950,950,35,42,-1,true,18};
+        auto& cc=f.creator;
+        cc.pods={3,1,1,2};cc.pod_count=7;cc.count=4;cc.unlocked=0x17;
+        cc.entries={4,3,1,0,2};
+        const auto add=[&](int i,const char* name,unsigned size){
+            auto& r=cc.roster[i];
+            std::snprintf(r.species.data(),r.species.size(),"%s",name);
+            r.hp=340+351*i;r.max_hp=r.hp+72;r.mp=29+i;r.max_mp=44+i;
+            r.level=12+i;r.size=uint8_t(size);
+        };
+        add(0,"Sallet",1);add(1,"Chocobo",2);add(3,"Flan Blanco",1);add(6,"Behemoth",3);
     }else{
         f.story=365;f.primers=0x211;
         f.party[0]={"Tidus",nullptr,499,520,10,12,83,true};
@@ -37,6 +48,13 @@ void sample_scene(Journal& j, int scene) {
         f.party[2]={"Yuna",nullptr,481,512,67,84,38,true};
         f.party[3]={"Lulu",nullptr,512,512,38,95,0,false};
         f.party[4]={"Wakka",nullptr,318,480,25,25,99,false};
+        constexpr unsigned heroes[]={0,2,1,5,4};
+        for(int i=0;i<f.count;++i)f.party[i].growth=demo::example(heroes[i]);
+        f.arena.known=true;
+        for(int i=0;i<6;++i)for(int n=0;n<captures::areas[i].size;++n){
+            const auto id=captures::areas[i].fiends[n].id;
+            f.arena.counts[id]=uint8_t(i?(n+i*3)%11:10-n*4);
+        }
     }
     auto& bag=f.loadout;
     bag.items_known=bag.gear_known=true;
@@ -58,13 +76,18 @@ void sample_scene(Journal& j, int scene) {
             g.id=i%2?0x509d:i==2?0x5045:0x5046;
             g.slots=uint8_t(4-i%3);
             g.abilities[0]=uint16_t(i%2?0x8072:0x8062+i%3);
+            // The first alternative should demonstrate changed and shared slots.
+            if(i==6){g.id=0x5001;g.slots=3;g.abilities[1]=0x801e;}
+            if(i==8){g.id=0x5010;g.abilities[1]=0x8022;}
         }
     }
     auto visit=[&](int room){
         f.location=room;++f.play_seconds;j.observe(f);j.observe(f);
     };
-    if(sequel)for(int room:{311,184,185,186,187,160,161,156,166,167})visit(room);
+    if(sequel)for(int room:{311,184,185,186,187,160,161,156,166,167,169,167,166})visit(room);
     else for(int room:{368,376,371,389,48,49,50,63,19,20,22,21,67,69,17,60,42,17,144})visit(room);
+    // One stop from a separate journey makes the opt-in map prompt testable.
+    j.chart().saved.record(sequel?162:41);
     auto speak=[&](int index,const char* words){
         std::snprintf(f.line.speaker,sizeof f.line.speaker,"%s",f.party[index].name);
         std::snprintf(f.line.text,sizeof f.line.text,"%s",words);
@@ -77,6 +100,17 @@ void sample_scene(Journal& j, int scene) {
     speak(1,"We'll meet you by the old harbor.");
     f.line={};
     j.act("tab",0);
+    // Two earlier encounters let the preview exercise the report history.
+    for(int cost:{32,54}){
+        auto fight=f;
+        fight.mode=Mode::Battle;
+        j.observe(fight);
+        ++fight.play_seconds;
+        fight.party[0].hp-=cost;
+        j.observe(fight);
+        f.play_seconds=fight.play_seconds+1;
+        j.observe(f);
+    }
     f.mode=Mode::Battle;j.observe(f);
     for(int i=0;i<10;++i){
         ++f.play_seconds;
@@ -84,7 +118,17 @@ void sample_scene(Journal& j, int scene) {
         if(i==9)f.party[1].hp+=72;
         j.observe(f);
     }
-    if(scene%3){f.mode=Mode::Field;j.observe(f);j.act("tab",int(Tab::Home));}
+    if(scene%3){
+        f.mode=Mode::Field;j.observe(f);j.act("tab",int(Tab::Home));
+        // Synthetic map samples for these two demo floors only. The
+        // installed companion has no coordinates or simulated actors here.
+        j.scene.location=f.location;
+        j.scene.sequel=sequel;
+        j.scene.yaw=.94f;
+        j.scene.player={0,0,sequel?85.f:0.f,atlas::Sign::Player};
+        j.scene.insert({1,sequel?-220.f:-15.f,sequel?20.f:5.f,atlas::Sign::Person});
+        j.scene.insert({2,sequel?175.f:20.f,-5,atlas::Sign::Person});
+    }
 }
 }
 
@@ -92,8 +136,24 @@ extern "C" {
 void set_source(decltype(EdenDsmodHostApi::read_romfs) read){source=read;}
 int group_size(int game,int group){return tracker::group(game,group).size;}
 void scene(int id){
-    state=std::make_unique<State>();
-    sample_scene(state->now,id);
+    // Launching from a guide goes through the same program detection path
+    // as the device. A fresh sample session keeps repeated demos deterministic.
+    if(!state||!id||state->now.program!=Game::Unknown)state=std::make_unique<State>();
+    if(id==9||id==10){
+        sample_scene(state->now,id==9?2:5);
+        state->now.act("tab",int(Tab::Journal));
+        state->now.act("fiends",0);
+    }else if(id==7||id==8){
+        sample_scene(state->now,2);
+        state->now.act("hub",1);
+        state->now.act("profile",id-6);
+    }else sample_scene(state->now,id);
+}
+// Let the browser reflect taps on the native profile, including navigation
+// back to the field. This query is local to the sample host.
+int profile_panel(){
+    const auto& j=state->now;
+    return j.tab==Tab::Party&&j.profile.detail(j.frame)?int(j.profile.panel):-1;
 }
 int64_t binding(const char* key){
     const auto it=bindings.find(key);
@@ -107,7 +167,11 @@ void home(){
 }
 void tap(const char* op,int64_t arg){state->accept(op,arg);}
 void mark(const char* key){flags[std::string("@flag:")+key]^=1;}
-const uint8_t* render(double zoom,double x,double y){
+int phase_top(){return Motion::top(state->now.x2);}
+int phase_height(){return Motion::height;}
+int phase_count(){return Motion::end;}
+int phase_ms(){return Motion::interval;}
+const uint8_t* render(double zoom,double x,double y,int phase){
     Host h{};
     h.read_romfs=source;
     h.begin_output=[](void*){bindings.clear();};
@@ -118,11 +182,22 @@ const uint8_t* render(double zoom,double x,double y){
         const auto i=flags.find(key);
         return i==flags.end()?fallback:i->second;
     };
+    state->visits.restore(h,state->now.charts);
+    state->restore_goals(h);
     state->read_flags(h,true);
     state->now.reduced_motion=h.get_i64(nullptr,"@flag:spira.reduce_motion",0)>0;
     state->camera={zoom,x,y};
     const auto last=state->sequence;
-    state->publish(h);
+    const auto clock=phase<0?State::Clock::now():
+        state->entered+std::chrono::milliseconds(phase*Motion::interval);
+    state->publish(h,clock);
+    if(binding("spira.atlas.sync")){
+        for(auto key:State::goal_keys)flags[key]=binding(key+6);
+        for(int title=1;title<=2;title++)for(int w=0;w<atlas::Visits::words;w++){
+            auto key="spira.atlas."+std::to_string(title)+"."+std::to_string(w);
+            flags["@flag:"+key]=binding(key.c_str());
+        }
+    }
     if(last==state->sequence)return pixels.data();
     const auto sink=[](void*,uint32_t,uint32_t,const uint8_t* data,size_t n){
         pixels.assign(data,data+n);

@@ -1,5 +1,31 @@
 # Changes
 
+## 1.2.1
+
+- The launch menu opens over a sunlit lagoon. The two guides use sun and moon symbols. Picking a game on the upper screen still switches Spira automatically and hides the guide selector.
+- Open **Monster Arena** in X's Journal for 102 capture counters, 13 areas and goals of one, five or ten per fiend. Completed area sets also count toward the existing Journal list. Manual checks stay separate.
+- Open **Creature Creator** in X-2's Journal for the roster, reserves, trap pods and **Fiend Arena** entry counts. Cup and undiscovered fiend names have a reveal control.
+- X-2 uses the same portrait and gauge layout in the field and in combat. Brief signed HP and MP changes sit next to their labels. Returning to the title after Game Over hides the demonstration party.
+- The local map follows the controlled character during field scripts. Nearby contacts and save spheres can appear while you walk. Only a current interaction can highlight a conversation target.
+- Tap a regular FFX ally on Home or Party, then open **Growth** for available Sphere Levels, current and total AP, and eight field stats. With a valid player table mounted, a gauge shows progress toward the next Sphere Level and the exact AP still needed.
+- **Modes** lists each ally's 17 Overdrive modes, how to learn them and the remaining counts. The selected mode appears next to the gauge on Status. The top arrows switch allies. The bottom arrows browse modes.
+- The FFX reader uses bytes already sampled for the visible party. X-2 and guests keep their existing Status screen. The new progression views store no game data. Spira sends no game inputs and never writes to saves.
+- The interactive preview adds **Growth**, **Modes**, **Monster Arena** and **Creature Creator** shortcuts. See the [Thor results and test coverage](docs/1.2.1.md).
+
+### Also included from 1.2.0 development
+
+- Home puts four shortcuts on the left and the front line on the right in both games. Each row shows a full-height portrait, current and maximum HP and MP, and a gauge under each stat. X shows Overdrive. X-2 shows the current outfit, dressphere and level. Returning from the reserves restores front-line updates on Home.
+- X-2 matches Psychic, Festivalist and Mascot portraits to the wearer and uses the regular menu for missing outfits and special dresspheres. X no longer shows masked Rikku for Seymour.
+- Launch X or X-2 to open its Home automatically. The guide selector is available only while browsing before launch. A missing party during a load keeps the selected game.
+- Only a change of bottom tab lights the selected edge for 150 ms. X opens from the left and X-2 opens from the center. The Transitions setting works in both games.
+- X Party pairs violet nameplates with silver stat rows. Party and Battle use the same frameless portraits as X Home, including on reserve pages. Journal hints wrap inside the footer, and Dialogue keeps Earlier, Later and Latest in place.
+- Pin one Journal entry per game to Home. Next skips completed entries. Names and hints stay behind their spoiler controls.
+- Select a known stop on Region to see the shortest marked route by link count. Next service cycles through known facilities. The selected marker and zoom survive a cancelled Past visits prompt.
+- Browse the last five completed battle reports in memory alongside the current fight. Reports summarize sampled HP and MP changes.
+- Compare equipment side by side. X shows ability and slot differences. X-2 shows accessory effects and owned copies.
+- X-2 reads its dial, globe, clouds, stone command faces and gold pointer directly from the mounted game. The fallback design works without game files.
+- The interactive preview adds sample battle history, equipment choices, map routes and a slow view of the native tab effect. See the [design notes and test guide](docs/1.2.0.md).
+
 ## 1.1.0
 
 - Tap a party member to check HP and MP deficits, recent battle changes, equipment and abilities. Switch allies with the arrows. Status follows the selected ally across formation changes.

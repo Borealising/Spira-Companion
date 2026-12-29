@@ -15,11 +15,13 @@
 !/tests/**/
 !/tests/**/*.cpp
 !/tests/atlas/synthetic_floor.h
+!/tests/icons/portrait_fixture.h
 !/tests/**/*.md
 !/tests/**/*.py
 !/tools/
 !/tools/*.py
 !/tools/*.cpp
+!/tools/profile_sample.h
 !/fonts/
 !/fonts/*/
 !/fonts/*/OFL.txt
@@ -44,10 +46,18 @@ __pycache__/
 /previews/
 /private/
 
-# Public sample screens for the README
+# Public release plans and sample screens for the README
 !/docs/
+!/docs/1.2.0.md
+!/docs/1.2.1.md
 !/docs/screenshots/
 !/docs/screenshots/thor-party.png
 !/docs/screenshots/thor-x2.png
 !/docs/screenshots/dialogue.png
 !/docs/screenshots/dress.png
+!/docs/screenshots/launch-121.png
+!/docs/screenshots/growth-121.png
+!/docs/screenshots/battle-121.png
+!/docs/screenshots/arena-sample.png
+!/docs/screenshots/creator-sample.png
+!/docs/screenshots/battle-sample.png

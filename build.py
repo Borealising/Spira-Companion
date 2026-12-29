@@ -20,7 +20,7 @@ FLAGS = ['-std=c++17', '-O2', '-fno-exceptions', '-fno-rtti', '-fvisibility=hidd
          '-Wall', '-Wextra', '-Werror']
 UI = sorted(p.relative_to(ROOT) for d in ('icons', 'ui', 'tracker', 'atlas', 'loadout')
             for p in (ROOT/'src'/d).glob('*.cpp'))
-VERSION = '1.1.0'
+VERSION = '1.2.1'
 
 def run(cmd):
     subprocess.run([str(x) for x in cmd], check=True)

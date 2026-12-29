@@ -37,7 +37,7 @@ class Preview:
         lib = self.lib = ct.CDLL(str(library))
         lib.tap.argtypes = [ct.c_char_p, ct.c_int64]
         lib.binding.restype = ct.c_int64
-        lib.render.argtypes = [ct.c_double] * 3
+        lib.render.argtypes = [ct.c_double] * 3 + [ct.c_int]
         lib.render.restype = ct.c_void_p
         groups = [[lib.group_size(game, g) for g in range(8)] for game in range(2)]
         _, panel = manifest(VERSION, '0'*64, groups)
@@ -45,6 +45,10 @@ class Preview:
         self.widgets = panel['pages'][0]['widgets']
         self.chart = next(w['rect'] for w in self.widgets if w.get('pan_zoom'))
         self.reset = None
+        self.interval = lib.phase_ms()
+        self.steps = lib.phase_count()
+        self.band = lib.phase_height()
+        self.motion = None
         self.camera(1)
         lib.scene(0)
 
@@ -82,12 +86,18 @@ class Preview:
                 self.camera(new, self.chart[2]*scale, self.chart[3]*scale)
             break
 
-    def frame(self, command):
+    def render(self, phase=-1):
+        addr = self.lib.render(self.zoom, *self.pan, phase)
+        if not addr:
+            raise RuntimeError('Missing module frame')
+        return addr
+
+    def frame(self, command, *, pack=False):
         if command == [4]:
             self.lib.home()
         elif command == [0]:
             pass
-        elif len(command) == 2 and command[0] == 1 and 0 <= command[1] <= 6:
+        elif len(command) == 2 and command[0] == 1 and 0 <= command[1] <= 10:
             self.camera(1)
             self.lib.scene(command[1])
         elif len(command) == 3 and command[0] == 2:
@@ -100,27 +110,42 @@ class Preview:
         # The image worker acknowledges each publication synchronously here.
         # Drain the host's settle ticks before re-enabling taps on a still.
         for _ in range(3):
-            ptr = self.lib.render(self.zoom, *self.pan)
-            if not ptr:
-                raise RuntimeError('Missing module frame')
+            ptr = self.render()
             moving = self.bind('spira.animating')
             if moving:
                 break
+        # Send one lossless destination image and just the changing rows
+        # from each native frame. Network and PNG latency cannot stretch
+        # the effect or produce JPEG flashes across the rest of the screen.
+        self.motion = None
+        strips = []
+        if moving and pack:
+            top = self.lib.phase_top()
+            self.motion = (top, self.band, self.steps, self.interval)
+            for step in range(self.steps):
+                if step:
+                    ptr = self.render(step)
+                strips.append(ct.string_at(ptr+top*1240*4, self.band*1240*4))
+            ptr = self.render(self.steps)
         frame = Image.frombytes('RGBA', (1240, 1080), ct.string_at(ptr, 1240*1080*4))
         reset = self.bind('spira.reset')
-        if self.reset != reset or not self.bind('spira.picture'):
+        picture = self.bind('spira.picture')
+        if self.reset != reset or not (picture or self.bind('spira.confirm')):
             self.reset = reset
             self.camera(1)
-        if self.zoom > 1:
+        if picture and self.zoom > 1:
             x, y, w, h = self.chart
             left, top = x+self.pan[0], y+self.pan[1]
             box = left, top, left+w/self.zoom, top+h/self.zoom
             frame.paste(frame.resize((w, h), Image.Resampling.BILINEAR, box), (x, y))
+        if strips:
+            extra = self.band*self.steps
+            result = Image.new('RGBA', (1240, 1080+extra))
+            result.paste(frame)
+            result.paste(Image.frombytes('RGBA', (1240, extra), b''.join(strips)), (0, 1080))
+            frame = result
         buf = BytesIO()
-        if moving:
-            frame.convert('RGB').save(buf, 'JPEG', quality=92)
-        else:
-            frame.save(buf, 'PNG', compress_level=2)
+        frame.save(buf, 'PNG', compress_level=1)
         return buf.getvalue(), moving
 
 
@@ -130,79 +155,154 @@ HTML = """<!doctype html>
 <title>Spira · Interactive preview</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(ellipse at 12% 15%,#18314e,transparent 65%),
- radial-gradient(ellipse at 97% 78%,#361832,transparent 65%),#080d19;
- min-height:100dvh;color:#f1eef9;font:15px system-ui;display:grid;place-content:center}
-main{display:grid;grid-template-columns:210px auto;gap:32px;align-items:center;padding:20px}
-h1{font:italic 50px Georgia,serif;margin:0 0 4px}
-small{color:#b9c6df;line-height:1.5}
-h2{font:600 12px system-ui;text-transform:uppercase;letter-spacing:2px;margin:30px 0 10px;color:#f4ce89}
-button{display:block;width:100%;text-align:left;padding:10px 14px;font:inherit;color:#c8d9ee;
- border:1px solid transparent;background:none;border-radius:5px;cursor:pointer}
-button:hover{background:#ffffff12}
-button[aria-pressed=true]{border-color:#82c7e9;color:white;background:#287faf52}
-section:last-of-type button[aria-pressed=true]{background:#a84a7952;border-color:#f398bf}
-button:disabled{opacity:.4;cursor:default}
-canvas{display:block;width:min(72vw,108dvh,1240px);height:auto;touch-action:none;cursor:pointer;
- box-shadow:0 16px 60px #01040f80;outline:1px solid #abbfe644}
-@media(max-width:840px),(max-height:600px){
- main{grid-template-columns:1fr;gap:14px;padding:12px}
- aside{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:95vw}
- h1{font-size:26px}h2{font-size:10px;margin:0 auto 0 0}button{width:auto;padding:5px 9px;font-size:14px}
- section{width:100%;display:flex;align-items:center}canvas{width:min(95vw,88dvh);justify-self:center}}
+:root{color-scheme:dark;--ink:#f5f6ff;--muted:#bbc7de;--gold:#ffd690;--sky:#afe0ff;--rose:#ffb9cb}
+body{margin:0;background:radial-gradient(ellipse at 10% 12%,#182e4c,transparent 62%),
+ radial-gradient(ellipse at 93% 92%,#311a31,transparent 62%),#090f1e;
+ min-height:100dvh;color:var(--ink);font:14px/1.48 system-ui,sans-serif;display:grid;place-content:center}
+main{display:grid;grid-template-columns:236px min-content;gap:clamp(16px,3vw,50px);align-items:center;padding:18px}
+header{margin-bottom:26px}
+h1{font:italic 50px/1.2 Georgia,serif;margin:0 0 5px;letter-spacing:-1px}
+small{font-size:13px;line-height:1.55;color:var(--muted)}
+h2{font:600 11px system-ui;text-transform:uppercase;letter-spacing:1.9px;margin:0 0 10px;color:var(--gold)}
+section{--accent:var(--sky);margin:17px 0}
+section+section{--accent:var(--rose)}
+h3{font-size:14px;font-weight:560;margin:0 0 8px;color:var(--accent)}
+.row{display:flex;gap:5px}
+section .row+.row{margin-top:5px}
+button,select{border:1px solid #acbfe433;font:inherit;color:var(--ink);background:#0a0f2055;
+ border-radius:6px;cursor:pointer;padding:9px 6px;min-width:0}
+button{flex:1}
+button:hover,select:hover{background:#ffffff10}
+button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button[aria-pressed=true]{color:var(--accent,var(--gold));border-color:currentColor;background:#ffffff0f}
+button:disabled{opacity:.42;cursor:default}
+label{border-top:1px solid #c1cfed29;padding-top:15px;margin-top:24px;display:flex;
+ align-items:center;justify-content:space-between;color:var(--muted)}
+select{padding:7px 8px}
+p{font-size:13px;color:var(--muted);margin:12px 0 0;max-width:32ch;min-height:3em}
+canvas{display:block;width:min(calc(97vw - 280px),calc(114.8dvh - 44px),1240px);height:auto;
+ touch-action:none;cursor:pointer;box-shadow:0 16px 60px #01040f80;outline:1px solid #abbfe644}
+@media (max-height:635px) and (min-width:761px){
+ header{margin:0 0 10px}h1{font-size:32px}button{padding:6px}section,label{margin:10px 0}label{padding-top:9px}
+ h2,h3,p{margin:5px 0}}
+@media(max-width:760px){
+ main{grid-template-columns:min-content;gap:12px;padding:10px}
+ aside{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+ header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;margin:0}
+ h1{font-size:30px}small{font-size:11px;text-align:right}h2,p{display:none}
+ aside>.row{grid-column:1/-1;grid-row:2}
+ section{margin:0;grid-row:3;grid-column:2}
+ section:first-of-type{grid-column:1;grid-row:3/5}
+ section .row+.row{margin-top:9px}
+ h3{font-size:12px;margin-bottom:4px}button,select{font-size:12px;padding:8px 2px}
+ label{grid-row:4;grid-column:2;font-size:12px;margin:0;padding:0;border:0;justify-content:space-between;gap:5px}
+ .row{gap:3px}canvas{width:min(95vw, max(95dvh,340px));justify-self:center}
+ aside:has(.error) p{display:block;grid-column:1/-1}}
 </style>
 <main>
 <aside>
-<h1>Spira</h1>
-<small>__VERSION__ · Sample data<br>Default artwork</small>
-<button id="home">Home</button>
-<button data-id="0">Launch menu</button>
-<section><h2>Final Fantasy X</h2>
-<button data-id="1">Title</button><button data-id="2">Field</button><button data-id="3">Battle</button></section>
-<section><h2>Final Fantasy X-2</h2>
-<button data-id="4">Title</button><button data-id="5">Field</button><button data-id="6">Battle</button></section>
+<header><h1>Spira</h1><small>__VERSION__ · Sample data<br>Default artwork</small></header>
+<h2>Game simulation</h2>
+<div class="row"><button data-id="0">Launch menu</button><button disabled id="home">Home</button></div>
+<section><h3>Final Fantasy X</h3>
+<div class="row"><button data-id="1">Title</button><button data-id="2">Field</button><button data-id="3">Battle</button></div>
+<div class="row"><button data-id="7">Growth</button><button data-id="8">Modes</button></div>
+<div class="row"><button data-id="9">Monster Arena</button></div></section>
+<section><h3>Final Fantasy X-2</h3>
+<div class="row"><button data-id="4">Title</button><button data-id="5">Field</button><button data-id="6">Battle</button></div>
+<div class="row"><button data-id="10">Creature Creator</button></div></section>
+<label>Tab preview<select id="speed" aria-label="Tab preview speed"><option value="1">Real time</option>
+<option value="4">Slow ×4</option><option value="0">Still</option></select></label>
+<p role="status">Preparing the lower screen…</p>
 </aside>
 <canvas width="1240" height="1080" aria-label="Interactive lower screen"></canvas>
 </main>
 <script>
 const panel=document.querySelector('canvas'),ctx=panel.getContext('2d');
-let busy=false,down=null;
-async function show(...command){
- if(busy)return;
- busy=true;
- if(command[0]===1)document.querySelector('#home').disabled=command[1]===0;
- if(command[0]===1)document.querySelectorAll('[data-id]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.id)===command[1]));
- try{
-  for(;;){
-   const start=performance.now();
-   const r=await fetch('/frame',{method:'POST',headers:{'X-Spira':'preview'},body:command.join(',')});
-   if(!r.ok)throw Error('Renderer unavailable');
-   const img=await createImageBitmap(await r.blob());
-   ctx.drawImage(img,0,0);img.close();
-   document.querySelector('#home').disabled=r.headers.get('X-Launcher')==='1';
-   if(!Number(r.headers.get('X-Moving')))break;
-   await new Promise(resolve=>setTimeout(resolve,Math.max(0,30+start-performance.now())));
-   command=[0];
-  }
- }catch(e){document.querySelector('small').textContent='Preview disconnected. Restart and reload.'}
- finally{busy=false}
+const statusLine=document.querySelector('[role=status]'),speed=document.querySelector('#speed');
+const scenes=document.querySelectorAll('[data-id]'),home=document.querySelector('#home');
+const samples=['launch','x-title','x-field','x-battle','x2-title','x2-field','x2-battle','x-growth','x-modes','x-arena','x2-creatures'];
+let down=null,chart=null,queue=Promise.resolve(),finish=()=>{},scene=0,latest=0;
+if(matchMedia('(prefers-reduced-motion: reduce)').matches)speed.value='0';
+speed.onchange=()=>finish();
+function paint(img,motion){
+ finish();
+ const w=panel.width,h=panel.height,scale=Number(speed.value);
+ ctx.drawImage(img,0,0,w,h,0,0,w,h);
+ if(!motion||!scale){img.close();return}
+ const [top,rows,count,ms]=motion.split(',').map(Number);
+ let request,start;
+ function frame(now){
+  start??=now;
+  const phase=Math.floor((now-start)/(ms*scale));
+  if(phase>=count){finish();return}
+  ctx.drawImage(img,0,h+phase*rows,w,rows,0,top,w,rows);
+  request=requestAnimationFrame(frame);
+ }
+ finish=()=>{
+  cancelAnimationFrame(request);
+  ctx.drawImage(img,0,top,w,rows,0,top,w,rows);
+  img.close();finish=()=>{};
+ };
+ request=requestAnimationFrame(frame);
 }
-document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>show(1,Number(b.dataset.id)));
-document.querySelector('#home').onclick=()=>show(4);
+async function render(command,id){
+ const r=await fetch('/frame',{method:'POST',headers:{'X-Spira':'preview'},body:command.join(',')});
+ if(!r.ok)throw Error('Renderer unavailable');
+ const img=await createImageBitmap(await r.blob());
+ paint(img,id===latest?r.headers.get('X-Spira-Motion'):null);
+ if(command[0]===1)scene=command[1]===10?5:command[1]>6?2:command[1];
+ const detail=Number(r.headers.get('X-Spira-Profile'));
+ const book=Number(r.headers.get('X-Spira-Fiends'));
+ const selected=book&&scene===2?9:book&&scene===5?10:scene===2&&detail>0?6+detail:scene;
+ if(id===latest){
+  if(location.hash!=='#'+samples[selected])history.replaceState(null,'','#'+samples[selected]);
+  scenes.forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.id)===selected));
+ }
+ const region=r.headers.get('X-Spira-Chart');
+ chart=region?region.split(',').map(Number):null;
+ home.disabled=r.headers.get('X-Launcher')==='1';
+ statusLine.className='';
+ statusLine.textContent=chart?'Use + to zoom, then drag the map. Fit restores the full view.':
+  home.disabled?'Browse a guide here, or select a game scene to simulate launch.':
+  !scene?'Browsing guides. Select a game scene to follow it automatically.':
+  book&&(scene===2||scene===3)?'Choose an area or change the goal to 1, 5 or 10 of each fiend.':
+  book?'Switch between the roster and tournament entries.':
+  detail>=0?'Use the top arrows to compare allies. Tap Party to see the formation.':
+  scene===2?'Select an ally for Status, Growth and Overdrive modes.':
+  scene%3===1?'Title detected. Choose Field to load a sample party.':
+  'Tap a tab on the lower screen. Use Home to return to your party overview.';
+}
+function show(...command){
+ finish();
+ const id=++latest;
+ queue=queue.then(()=>render(command,id)).catch(()=>{
+  statusLine.className='error';statusLine.textContent='Preview disconnected. Restart and reload.';
+ });
+}
+scenes.forEach(b=>b.onclick=()=>show(1,Number(b.dataset.id)));
+home.onclick=()=>show(4);
 function point(e){
  const r=panel.getBoundingClientRect();
- return [Math.floor((e.clientX-r.left)*1240/r.width),Math.floor((e.clientY-r.top)*1080/r.height)];
+ return [Math.floor((e.clientX-r.left)*panel.width/r.width),Math.floor((e.clientY-r.top)*panel.height/r.height)];
 }
-panel.onpointerdown=e=>{if(!busy){panel.setPointerCapture(e.pointerId);down=point(e)}};
-panel.onpointercancel=()=>down=null;
+panel.onpointerdown=e=>{
+ if(e.isPrimary&&e.button===0){panel.setPointerCapture(e.pointerId);down=point(e)}
+};
+panel.onpointercancel=e=>{if(e.isPrimary)down=null};
 panel.onpointerup=e=>{
- if(!down)return;
+ if(!down||!e.isPrimary)return;
  const [x,y]=point(e),[a,b]=down;
  down=null;
- if(a>=44&&a<1196&&b>=258&&b<822&&Math.hypot(a-x,b-y)>12)show(3,x-a,y-b);
- else show(2,x,y);
+ if(chart&&a>=chart[0]&&a<chart[0]+chart[2]&&b>=chart[1]&&b<chart[1]+chart[3]&&Math.hypot(a-x,b-y)>12){
+  show(3,x-a,y-b);
+ }else if(x>=0&&y>=0&&x<panel.width&&y<panel.height)show(2,x,y);
 };
-show(1,0);
+function openScene(){
+ show(1,Math.max(0,samples.indexOf(location.hash.slice(1))));
+}
+window.addEventListener('hashchange',openScene);
+openScene();
 </script></html>"""
 
 
@@ -219,7 +319,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(data)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Moving', str(moving))
-        self.send_header('X-Launcher',str(getattr(self,'launcher',1)))
+        self.send_header('X-Launcher', str(getattr(self, 'launcher', 1)))
+        self.send_header('X-Spira-Profile', str(getattr(self, 'profile', -1)))
+        self.send_header('X-Spira-Fiends', str(getattr(self, 'fiends', 0)))
+        if getattr(self, 'motion', None):
+            self.send_header('X-Spira-Motion', ','.join(map(str, self.motion)))
+        if hasattr(self, 'chart'):
+            self.send_header('X-Spira-Chart', ','.join(map(str, self.chart)))
         self.end_headers()
         self.wfile.write(data)
 
@@ -238,11 +344,19 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             command = list(map(int, self.rfile.read(n).split(b',')))
             with self.lock:
-                data, moving = self.server.preview.frame(command)
-                self.launcher=self.server.preview.bind("spira.launcher")
+                preview = self.server.preview
+                data, moving = preview.frame(command, pack=True)
+                self.motion = preview.motion
+                self.launcher = preview.bind('spira.launcher')
+                self.profile = preview.lib.profile_panel()
+                self.fiends = preview.bind('spira.fiends')
+                if preview.bind('spira.picture'):
+                    self.chart = preview.chart
+                elif hasattr(self, 'chart'):
+                    del self.chart
         except ValueError:
             return self.send_error(400)
-        self.send(data, 'image/jpeg' if moving else 'image/png', moving)
+        self.send(data, 'image/png', moving)
 
 
 if __name__ == '__main__':
