@@ -16,6 +16,15 @@ These are 1240 × 1080 lower-screen captures of Spira 1.2.1 on Eden Duo 1.4.2. T
 | :---: | :---: | :---: |
 | ![The two guides over a sunlit lagoon](docs/screenshots/launch-121.png) | ![Tidus's eight field stats and AP to the next Sphere Level](docs/screenshots/growth-121.png) | ![Rikku and Paine in battle with the field layout and a recent HP change](docs/screenshots/battle-121.png) |
 
+<details>
+<summary>More Thor screenshots · X map and Monster Arena, X-2 Home</summary>
+
+| X · Zanarkand | X · Monster Arena | X-2 · Home |
+| :---: | :---: | :---: |
+| ![Tidus’s heading and nearby markers on the main roadway](docs/screenshots/roadway-121.png) | ![All 13 hunting areas with their names hidden on an early save](docs/screenshots/arena-121.png) | ![Rikku and Paine with the Home shortcuts and their dresspheres](docs/screenshots/home-x2-121.png) |
+
+</details>
+
 ### Default appearance without game files
 
 Spira uses its own icons, panels and bundled fonts when artwork is unavailable. These previews use sample readings so you can see a partly completed arena, a roster with recruits and the different types of battle changes. No game files are included in the download.
