@@ -2,6 +2,7 @@
 // invented frames directly into the module. The Android ABI stays unchanged.
 #include "module.cpp"
 #include "profile_sample.h"
+#include "practice.h"
 #include <map>
 #include <memory>
 
@@ -10,9 +11,30 @@ using namespace spira;
 using namespace spira::ui;
 
 std::unique_ptr<State> state;
+demo::Practice practice;
 static decltype(EdenDsmodHostApi::read_romfs) source=nullptr;
 std::map<std::string,int64_t> bindings,flags;
 std::vector<uint8_t> pixels;
+bool prefer_still=false;
+// A host may supply an in-process desktop decoder. Its only inputs are the
+// exact same video packets the Android decoder receives, never a movie URL.
+using Decode=int(*)(int,const uint8_t*,unsigned,int,int,uint8_t*);
+Decode video=nullptr;
+struct DesktopDecoder final: icons::Decoder {
+    size_t cursor=0;
+    bool frame(const icons::Clip& clip,int target,icons::Photo& out) override{
+        if(!video)return false;
+        if(!cursor&&!video(channel,clip.headers.data(),unsigned(clip.headers.size()),-1,target,nullptr))return false;
+        out.resize(1280,720);
+        while(cursor<clip.packets.size()){
+            const auto& p=clip.packets[cursor++];
+            int r=video(channel,clip.payload.data()+p.offset,p.size,p.pts,target,
+                        reinterpret_cast<uint8_t*>(out.pixels.data()));
+            if(r)return r==1;
+        }
+        return false;
+    }
+};
 
 void sample_scene(Journal& j, int scene) {
     if(!scene)return;
@@ -81,6 +103,7 @@ void sample_scene(Journal& j, int scene) {
             if(i==8){g.id=0x5010;g.abilities[1]=0x8022;}
         }
     }
+    demo::Practice::populate(f);
     auto visit=[&](int room){
         f.location=room;++f.play_seconds;j.observe(f);j.observe(f);
     };
@@ -111,7 +134,7 @@ void sample_scene(Journal& j, int scene) {
         f.play_seconds=fight.play_seconds+1;
         j.observe(f);
     }
-    f.mode=Mode::Battle;j.observe(f);
+    f.mode=Mode::Battle;demo::Practice::describe(f,sequel?2:0);j.observe(f);
     for(int i=0;i<10;++i){
         ++f.play_seconds;
         if(i==4){f.party[0].hp-=104;f.party[2].mp-=12;}
@@ -119,7 +142,7 @@ void sample_scene(Journal& j, int scene) {
         j.observe(f);
     }
     if(scene%3){
-        f.mode=Mode::Field;j.observe(f);j.act("tab",int(Tab::Home));
+        f.mode=Mode::Field;demo::Practice::describe(f,0);j.observe(f);j.act("tab",int(Tab::Home));
         // Synthetic map samples for these two demo floors only. The
         // installed companion has no coordinates or simulated actors here.
         j.scene.location=f.location;
@@ -133,9 +156,27 @@ void sample_scene(Journal& j, int scene) {
 }
 
 extern "C" {
+void set_decoder(Decode callback){
+    video=callback;
+    icons::Movie::factory=[]()->std::unique_ptr<icons::Decoder>{
+        return std::make_unique<DesktopDecoder>();
+    };
+}
+void highlight(int focus,int reduced){
+    flags["@flag:spira.pad"]=focus;
+    prefer_still=bool(reduced);
+}
+int launch_shift(){return state->displayed_shift.load();}
+int launching(){return state->now.launcher()&&state->now.launch.playing;}
+int launch_motion(){return state->now.reduced_motion?0:1;}
+int launch_shot(){return state->now.launch.shot;}
+int launch_take(int side){return state->now.launch.take[side==2];}
+int launch_movie(){return state->art.playback()==icons::Playback::Showing;}
 void set_source(decltype(EdenDsmodHostApi::read_romfs) read){source=read;}
 int group_size(int game,int group){return tracker::group(game,group).size;}
 void scene(int id){
+    practice={};
+    flags["@flag:spira.pad"]=0;
     // Launching from a guide goes through the same program detection path
     // as the device. A fresh sample session keeps repeated demos deterministic.
     if(!state||!id||state->now.program!=Game::Unknown)state=std::make_unique<State>();
@@ -165,7 +206,27 @@ void home(){
         state->tapped=Tab::Collection; // Sidebar controls simulate navigation without a tab touch.
     }
 }
-void tap(const char* op,int64_t arg){state->accept(op,arg);}
+void tap(const char* op,int64_t arg){
+    if(state->accept(op,arg))practice.send(state->now,demo::Clock::now());
+}
+int order_scene(){return state->now.desk.open;}
+int order_waiting(){return practice.waiting;}
+int order_event(int n){return practice.event(state->now,n);}
+int order_notice(){return int(state->now.desk.notice);}
+int order_value(int field,int i){
+    auto& j=state->now;
+    if(field==0)return int(j.desk.stage);
+    if(field==1)return j.desk.enabled;
+    if(field==2)return j.frame.menu.receipt;
+    if(field==3)return j.frame.menu.actor;
+    if(field==4&&unsigned(i)<unsigned(j.frame.loadout.item_count))return j.frame.loadout.items[i].quantity;
+    if(field==5&&unsigned(i)<unsigned(j.frame.count))return int(j.frame.party[i].hp);
+    if(field==6&&unsigned(i)<unsigned(j.frame.count))return int(j.frame.party[i].mp);
+    if(field==7&&unsigned(i)<unsigned(j.frame.count))return j.frame.party[i].identity;
+    if(field==8&&unsigned(i)<unsigned(j.frame.count))return j.frame.party[i].role;
+    if(field==9&&unsigned(i)<unsigned(j.frame.loadout.gear_count))return j.frame.loadout.gear[i].wearer;
+    return -1;
+}
 void mark(const char* key){flags[std::string("@flag:")+key]^=1;}
 int phase_top(){return Motion::top(state->now.x2);}
 int phase_height(){return Motion::height;}
@@ -182,10 +243,11 @@ const uint8_t* render(double zoom,double x,double y,int phase){
         const auto i=flags.find(key);
         return i==flags.end()?fallback:i->second;
     };
+    practice.update(state->now,demo::Clock::now());
     state->visits.restore(h,state->now.charts);
     state->restore_goals(h);
     state->read_flags(h,true);
-    state->now.reduced_motion=h.get_i64(nullptr,"@flag:spira.reduce_motion",0)>0;
+    state->now.reduced_motion=prefer_still||h.get_i64(nullptr,"@flag:spira.reduce_motion",0)>0;
     state->camera={zoom,x,y};
     const auto last=state->sequence;
     const auto clock=phase<0?State::Clock::now():

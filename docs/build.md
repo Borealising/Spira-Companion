@@ -17,6 +17,15 @@ For an interactive preview, run `python tools/preview.py` after installing the h
 
 Open [Monster Arena](http://127.0.0.1:8250/#x-arena) or [Creature Creator](http://127.0.0.1:8250/#x2-creatures) to try the collection controls. [X-2 Battle](http://127.0.0.1:8250/#x2-battle) shows a hit, a heal and an MP cost together. The standalone preview uses the module's renderer and touch layout with invented readings and default artwork. Checkmarks, goals, visits and the Transitions setting stay in memory until you stop the preview. No phone or game installation is needed.
 
+The [Test 1 guide](1.3.0.md) explains keyboard navigation, reduced motion and simulated commands. The default preview needs no game files. For optional local illustrations, pass the directories you already have access to with `--romfs` and, for add-on data, `--aoc`. Install PyAV in your virtual environment for silent video in the preview.
+
+```sh
+python -m pip install av
+python tools/preview.py --romfs /path/to/local/romfs --aoc /path/to/local/add-on
+```
+
+Keep those directories outside this checkout. The preview serves rendered frames on the loopback interface. The Android module reads supported media through the companion host and uses Android's own decoder.
+
 ## Install your build
 
-Copy `dist/0100BC300CB48000-Spira-1.2.1.dsmod.zip` to your handheld and follow the [install steps](../README.md#build-and-install).
+Copy `dist/0100BC300CB48000-Spira-1.3.0-test.1.dsmod.zip` to your handheld and follow the [install steps](../README.md#build-and-install).

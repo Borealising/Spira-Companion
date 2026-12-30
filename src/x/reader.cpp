@@ -228,6 +228,7 @@ bool field(const EdenDsmodHostApi& h, uint64_t address, Frame& value, FieldInfo&
         if (!health(p)) return false;
         Member& m = value.party[value.count++];
         m.name = names[who];
+        m.identity = int(who);
         m.active = i < 3;
         m.hp = dword(p + 0x1c);
         m.mp = dword(p + 0x20);

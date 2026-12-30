@@ -17,7 +17,7 @@ At the collection menu, tap either guide to browse. Switch guides in the top rig
 
 When battle starts on Home, Spira switches to Party. X shows HP and MP side by side. X-2 keeps its field layout. Red and green numbers show losses and gains for about 2.5 seconds. Tap **Home** to inspect the fight.
 
-Tap **Transitions** on Home or the launch menu to toggle the brief light along a selected tab in both games.
+Use the motion switch on the launch screen or **Transitions** on Home to reduce motion. The [Test 1 guide](1.3.0.md) covers the new selector and the read-only Commands panel.
 
 ## Pinning a goal
 

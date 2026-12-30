@@ -2,6 +2,7 @@
 #include <cstdint>
 #include "dsmod_module_abi.h"
 #include "loadout/snapshot.h"
+#include "controls/menu.h"
 #include "x/progress.h"
 #include "tracker/captures.h"
 
@@ -16,6 +17,8 @@ struct Member {
     bool active = true;
     int level = -1; // 1..99 for validated X-2 party members
     x::Progress growth{}; // FFX field record, optional even for a valid party
+    int identity=-1, role=-1; // Original actor and dressphere, independent of party order
+    unsigned conditions=controls::Unknown;
 };
 // A snapshot of the current visible subtitle. Kept in memory for the current session only.
 struct Utterance {
@@ -40,5 +43,6 @@ struct Frame {
     loadout::Snapshot loadout{};
     captures::Arena arena{};
     captures::Creator creator{};
+    controls::Menu menu{};
 };
 }  // namespace spira

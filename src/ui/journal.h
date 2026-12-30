@@ -1,6 +1,8 @@
 #pragma once
 #include "live.h"
 #include "history.h"
+#include "launch_state.h"
+#include "orders.h"
 #include "fiends.h"
 #include "status.h"
 #include "atlas/chart.h"
@@ -43,7 +45,9 @@ struct Change {
 struct Recent {
     Change hp,mp;
     void feed(const Member& from,const Member& to){
-        if(!from.active||!to.active||!from.name||!to.name||std::strcmp(from.name,to.name)){
+        if(!from.active||!to.active||!from.name||!to.name||std::strcmp(from.name,to.name)||
+           from.identity!=to.identity||from.role!=to.role||from.level!=to.level||
+           from.max_hp!=to.max_hp||from.max_mp!=to.max_mp){
             *this={};
             return;
         }
@@ -87,6 +91,10 @@ struct Journal {
     atlas::Scene scene;
     int marker=-1;
     Loadout loadout;
+    orders::Desk desk;
+    bool commands_available()const{
+        return active()&&program==frame.game&&(tab==Tab::Home||tab==Tab::Party||tab==Tab::Loadout);
+    }
     Fiends fiends;
     bool collecting() const { return tab == Tab::Journal && fiends.open(); }
     bool needs_captures() const {
@@ -105,6 +113,7 @@ struct Journal {
     int party_page=0;
     PartyFocus profile;
     bool reduced_motion=false;
+    Launch launch;
     // Reveals last only while viewing this list. Save flags never opt into spoilers.
     bool list_open=false;
     bool name_open=false;
@@ -143,7 +152,7 @@ struct Journal {
     void set_program(Game next){
         if(program==next)return;
         if(frame.game!=Game::Unknown&&frame.game!=next)observe({});
-        program=next;profile={};fiends={};
+        program=next;profile={};fiends={};launch={};desk={};
         leave_list();chart().confirm=false;marker=-1;
         conversation=false;tab=next==Game::Unknown?Tab::Collection:Tab::Home;list=-1;party_page=0;
         x2=next==Game::X2;
@@ -157,6 +166,7 @@ struct Journal {
     int slot()const{
         int g=group();
         if(launcher())return 0;
+        if(desk.open)return 800+int(desk.stage);
         if(tab==Tab::Home)return active()?701:700;
         if(tab==Tab::Party)return active()?(profile.open()?profile.slot(frame):1):2;
         if(tab==Tab::Dialogue)return 4;
@@ -179,6 +189,8 @@ struct Journal {
         if(f.game!=Game::Unknown)set_program(f.game);
         if (fiends.open() && (f.game == Game::Unknown ||
             (frame.play_seconds >= 0 && f.play_seconds < frame.play_seconds))) fiends = {};
+        desk.observe(frame,f,gap);
+        if(f.game==Game::Unknown||f.line.text[0]||f.mode!=frame.mode)desk={};
         observe_loadout(*this,f,gap);
         if(f.location!=frame.location||f.game!=frame.game||f.mode==Mode::Battle||
            (frame.play_seconds>=0&&f.play_seconds<frame.play_seconds)){
@@ -234,6 +246,9 @@ struct Journal {
     }
     bool act(const char* what,int v,const atlas::Camera& camera={}) {
         if(!what)return false;
+        if(!std::strcmp(what,"commands"))
+            return v==orders::Desk::Open?desk.enter(*this):desk.press(frame,v);
+        if(desk.open&&std::strcmp(what,"tab"))return false;
         if(!std::strcmp(what,"browse")&&launcher()&&program==Game::Unknown&&(v==0||v==1)){
             x2=bool(v);
             return act("tab",int(Tab::Home));
@@ -267,7 +282,7 @@ struct Journal {
             leave_list();
             chart().confirm=false;
             marker=-1;
-            tab=Tab(v);profile={};fiends={};
+            tab=Tab(v);profile={};fiends={};desk={};
             if(tab==Tab::Map)chart().open();
             if(tab==Tab::Loadout)loadout={};
             list=-1;

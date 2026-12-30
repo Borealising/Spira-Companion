@@ -41,7 +41,8 @@ def check_launch(preview):
     for sequel in (0, 1):
         act(1, 0)
         assert preview.bind('spira.launcher') and not preview.bind('spira.switch_game')
-        act(2, 455, 520 + 178*(1-sequel))
+        # Same x, opposite sides of the diagonal.
+        act(2, 620, 400 if sequel else 730)
         assert preview.bind('spira.switch_game') and preview.bind('spira.sequel') != sequel
         act(2, 961 + 164*sequel, 82)
         assert preview.bind('spira.sequel') == sequel
@@ -56,8 +57,20 @@ def check_launch(preview):
                 x = 1240*tab//6+100
                 before = act(2, x, 1015, moving=bool(tab or mode == 3))
                 assert act(2, x, 1015) == before  # repeat
+                # The former switch now opens Commands on three live pages.
+                # Neither half can switch the running game.
+                available = mode != 1 and tab in (0, 1, 4)
+                assert bool(preview.bind('spira.commands')) == available
                 for header in (961, 1125):
-                    assert act(2, header, 80) == before
+                    after = act(2, header, 80)
+                    if available:
+                        assert after != before and preview.bind('spira.panel')
+                        assert not preview.bind('spira.commands')
+                        assert act(2, 135, 873) == before
+                    else:
+                        assert after == before
+                    assert not preview.bind('spira.panel')
+                    assert preview.bind('spira.sequel') == sequel and not preview.bind('spira.switch_game')
         # The shared switch immediately disables both themes, including after relaunch.
         act(4)
         act(2, 1035, 888)

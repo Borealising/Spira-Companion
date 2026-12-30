@@ -22,6 +22,8 @@
 !/tools/*.py
 !/tools/*.cpp
 !/tools/profile_sample.h
+!/tools/practice.h
+!/docs/1.3.0.md
 !/fonts/
 !/fonts/*/
 !/fonts/*/OFL.txt

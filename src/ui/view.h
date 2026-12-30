@@ -5,6 +5,7 @@
 #include "icons/menu.h"
 #include "icons/typeface.h"
 #include "art.h"
+#include "launch.h"
 #include "cartography.h"
 #include "room.h"
 #include "loadout/names.h"
@@ -23,6 +24,7 @@ class View {
     atlas::Markers pins;
     Canvas c;
     Canvas scene;
+    LaunchArt collection;
     Palette p{};
     int painted=-1;
     bool mounted=false;
@@ -41,6 +43,8 @@ class View {
     void growth(const Member&,const Host*);
     void modes(const Journal&,const Member&,const Host*);
     void home(const Journal&,const Host*);
+    void commands(const Journal&,const Host*);
+    void shortcut(const Journal&,const Host*);
     void party(const Journal&,const Host*);
     void waiting(const Journal&,const Host*);
     void dialogue(const Journal&,const Host*);
@@ -50,6 +54,7 @@ class View {
     void row_portrait(const Member&,int left,int bottom,int radius,const Host*);
     void member(const Member&,const Recent&,int,int,int,bool,bool,const Host*);
 public:
+    icons::Playback playback()const{return collection.status;}
     const Canvas& last()const{return c;}
     const atlas::Markers& markers()const{return pins;}
     const Canvas& paint(const Journal&,const Host* host=nullptr);

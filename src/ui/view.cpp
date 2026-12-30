@@ -64,17 +64,11 @@ void View::label(const Host* host,const Face& fallback,int x,int baseline,
 const Canvas& View::paint(const Journal& j,const Host* host) {
     pins={};
     if(j.launcher()){
-        // Reuse the normal backdrop buffer. A change to Transitions only
-        // redraws the setting and never advances the water or sky.
-        constexpr int launch=-2;
-        if(painted!=launch){
-            launch_scene(scene);
-            painted=launch;
-        }
-        c.pixels=scene.pixels;
-        launch_options(c,j.reduced_motion);
+        painted=-2;
+        collection.draw(c,scene,host,j.launch,j.reduced_motion);
         return c;
     }
+    if(painted==-2)collection={}; // release the decoder and covers on handoff
     // A presentation can be created before the host mounts RomFS. Refresh
     // once it appears, without decoding the backdrop again on every HP change.
     const bool ready=host && host->read_romfs && (!host->get_i64 ||
@@ -93,7 +87,7 @@ const Canvas& View::paint(const Journal& j,const Host* host) {
     if(!ready)host=nullptr;
     c.pixels=scene.pixels;
     const bool party_mode=j.tab==Tab::Party;
-    const char* name=j.tab==Tab::Home?"Home":party_mode?(j.profile.open()?"Status":j.active()&&j.frame.mode==Mode::Battle?"Battle":"Party"):
+    const char* name=j.desk.open?"Commands":j.tab==Tab::Home?"Home":party_mode?(j.profile.open()?"Status":j.active()&&j.frame.mode==Mode::Battle?"Battle":"Party"):
                               j.tab==Tab::Map?"Map":j.tab==Tab::Loadout?"Loadout":
                               j.tab==Tab::Dialogue?"Dialogue":j.collecting()?"Creature Creator":j.group()<0?"Journal":
                               j.group()==0?"Journey":"Collections";
@@ -106,7 +100,9 @@ const Canvas& View::paint(const Journal& j,const Host* host) {
         c.fill(44,244,1152,1,0x16162e,178);
     }
     heading(j,name,host);
-    if(j.tab==Tab::Home)home(j,host);
+    if(j.commands_available())shortcut(j,host);
+    if(j.desk.open)commands(j,host);
+    else if(j.tab==Tab::Home)home(j,host);
     else if(party_mode){
         if(j.active())party(j,host);else waiting(j,host);
     }else if(j.tab==Tab::Dialogue)dialogue(j,host);
@@ -121,6 +117,11 @@ namespace {
 // X's help strip describes the current action. In particular a mark is never
 // an instruction to uncover the story or anything that hasn't been collected.
 const char* help(const Journal& j) {
+    if(j.desk.open){
+        if(j.desk.stage==orders::Stage::OptIn)return "Choose how to use this panel.";
+        if(j.desk.enabled)return "Tap the lit switch to stop input.";
+        return "Review actions without sending input.";
+    }
     if(j.tab==Tab::Home)return j.active()?"Select an ally or open a field record.":"Select a record to browse your journey.";
     if(j.tab==Tab::Party){
         if(!j.active())return "Open the journal or load a saved game.";
@@ -216,7 +217,7 @@ void View::profile_header(const Journal& j,const Host* host){
 void View::heading(const Journal& j,const char* title,const Host* host){
     const bool guides=j.can_switch_game();
     if(!j.x2){
-        const int strip=guides?827:1154;
+        const int strip=guides||j.commands_available()?827:1154;
         if(!overlay(menu,host,c.pixels.data(),W,H,{43,48,strip,76},Overlay::Strip)){
             c.hgrad(43,48,strip,76,0x151428,0x333653,221,98);
             c.hgrad(43,48,strip,1,p.edge,p.mist,160,61);
@@ -242,14 +243,14 @@ void View::heading(const Journal& j,const char* title,const Host* host){
     c.fill(44,148,1160,1,p.abyss,142);
     c.hgrad(44,143,end-30,2,gold,p.mist,86,210);
     if(!guides){
-        if(j.tab==Tab::Home&&j.active()){
+        if(j.tab==Tab::Home&&j.active()&&!j.desk.open){
             if(j.frame.chapter>0){
-                if(!menu_labels::chapter.draw(c,menu,host,975,37,40))
-                    label(host,strong36,975,73,"Chapter",159,gold);
-                label(host,strong46,1190,75,to_string(j.frame.chapter),50,white,Right);
+                if(!menu_labels::chapter.draw(c,menu,host,610,37,40))
+                    label(host,strong36,610,73,"Chapter",159,gold);
+                label(host,strong46,825,75,to_string(j.frame.chapter),50,white,Right);
             }
             if(j.frame.progress_percent>=0)
-                label(host,body28,1190,118,"Story  "+to_string(j.frame.progress_percent)+"%",310,p.mist,Right);
+                label(host,body28,825,118,"Story  "+to_string(j.frame.progress_percent)+"%",310,p.mist,Right);
         }
         return;
     }

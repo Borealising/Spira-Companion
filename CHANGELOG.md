@@ -1,5 +1,13 @@
 # Changes
 
+## 1.3.0-test.1
+
+- The launch screen divides X and X-2 along a diagonal. Focus a side to bring it forward in color. Both guides stay selectable. Choosing a game on the upper screen still opens the matching companion.
+- With compatible local data, the selector displays title artwork and crossfades between three silent clips per game. It falls back to stills or original illustrations when media is unavailable. Motion can be turned off.
+- Open **Commands** from Home, Party or Loadout with a party loaded. The Android package remains read-only. It sends no game inputs and makes no changes to saves.
+- The [desktop preview](docs/1.3.0.md) lets you practise battle actions, item use, equipment changes and party or dressphere changes with sample data. Simulate a missed attack, a changed turn or a controller interruption.
+- AYN Thor testing of this build is pending for both games in Eden Duo and Peanuts Native.
+
 ## 1.2.1
 
 - The launch menu opens over a sunlit lagoon. The two guides use sun and moon symbols. Picking a game on the upper screen still switches Spira automatically and hides the guide selector.

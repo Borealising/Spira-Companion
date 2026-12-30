@@ -370,6 +370,7 @@ struct Mock {
             assert(get(p).begun&&!std::strcmp(k,"spira.frame"));get(p).token=value;
         };
         host.get_i64=[](void* p,const char* k,int64_t)->int64_t {
+            if(!std::strncmp(k,"@view_touch_",12))return 0;
             assert(std::strstr(k,"@flag:spira.")==k);++get(p).read_flags;
             if(!std::strcmp(k,"@flag:spira.goal.2"))return get(p).saved_goal;
             if(!std::strcmp(k,"@flag:spira.atlas.2.6"))return INT64_C(1)<<(311%48);
@@ -536,7 +537,12 @@ static void abi(){
     assert(m.values["spira.launcher"]&&!m.values["spira.navigation"]&&!m.values["spira.waiting"]);
     assert(!ext->on_action(state,"tab",1)&&!ext->on_action(state,"game",0));
     assert(!ext->on_action(state,"shortcut",0)&&!ext->on_action(state,"browse",2));
-    action("browse",0);
+    assert(!ext->on_action(state,"launch",-1));
+    assert(!ext->on_action(state,"launch",int64_t(1240)<<32));
+    assert(!ext->on_action(state,"launch",(int64_t(1085)<<32)|52)); // motion
+    assert(ext->on_action(state,"launch",(int64_t(650)<<32)|120));
+    assert(!ext->on_action(state,"launch",1));
+    render();
     assert(m.values["spira.hub"]&&!m.values["spira.animating"]&&m.values["spira.switch_game"]);
     action("tab",2);
     assert(m.values["spira.animating"]);

@@ -33,7 +33,8 @@ const Member* member(const Frame& f,const char* name) {
 }
 
 bool comparable(const Member& first,const Member& next,Game game) {
-    if(first.max_hp!=next.max_hp || first.max_mp!=next.max_mp)return false;
+    if(first.max_hp!=next.max_hp || first.max_mp!=next.max_mp ||
+       first.identity!=next.identity || first.role!=next.role)return false;
     if(game!=Game::X2)return true;
     if(first.level!=next.level)return false;
     // A KO obscures the role. A confirmed role change can rescale both

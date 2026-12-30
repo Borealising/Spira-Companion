@@ -90,6 +90,8 @@ inline bool member(const uint8_t* p, unsigned who, Member& m) {
     if (!m.max_hp || m.max_hp > 99999 || m.max_mp > 9999 ||
         m.hp > m.max_hp || m.mp > m.max_mp) return false;
     m.name = kNames[who];
+    m.identity = int(who);
+    if (who < 3) m.role = int(job);
     if (who < 3) m.level = p[kLevel];
     if (!m.hp) m.status = "KO";
     else if (who < 3) m.status = kJobs[job];
@@ -347,7 +349,10 @@ inline bool combatant(const uint8_t* data, uint8_t level, Member& member) {
 
     // A change of dressphere can change both maxima while the field
     // record still lists the previous job.
-    if (!member.hp || max_hp != member.max_hp || max_mp != member.max_mp) member.status = nullptr;
+    if (!member.hp || max_hp != member.max_hp || max_mp != member.max_mp) {
+        member.status = nullptr;
+        member.role = -1;
+    }
     member.hp = hp;
     member.mp = mp;
     member.max_hp = max_hp;

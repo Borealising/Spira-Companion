@@ -2,7 +2,13 @@
 
 Play **Final Fantasy X / X-2 HD Remaster** on the top screen and use the lower touchscreen for maps, party stats, gear and dialogue.
 
-**[Download Spira 1.2.1 for Android](https://github.com/Borealising/Spira-Companion/releases/download/v1.2.1/0100BC300CB48000-Spira-1.2.1.dsmod.zip)** · [Install](#build-and-install) · [Player guide](docs/guide.md) · [Changelog](CHANGELOG.md)
+**[Spira 1.3.0 Test 1](https://github.com/Borealising/Spira-Companion/releases/tag/v1.3.0-test.1)** · [What to try](docs/1.3.0.md) · [Install](#build-and-install) · [Player guide](docs/guide.md) · [Changelog](CHANGELOG.md)
+
+This prerelease previews a split launch screen and a Commands panel. Android stays read-only. Try actions with a sample party in the [desktop preview](docs/build.md). AYN Thor testing is pending.
+
+### [Stable release 1.2.1](https://github.com/Borealising/Spira-Companion/releases/tag/v1.2.1)
+
+These screenshots show the stable release. Test 1 replaces the lagoon on the launch screen.
 
 | Collection · Launch | X · Growth | X-2 · Battle |
 | :---: | :---: | :---: |
@@ -41,7 +47,7 @@ Use [Eden Duo](https://github.com/igawa6/eden-duo) or [Peanuts Native](https://g
 
 If Spira keeps waiting during gameplay, check the game version and title ID, then restart the game.
 
-[Build from source or try the desktop preview](docs/build.md) · [Screen placement and removal](https://github.com/igawa6/peanuts-native/blob/dev/peanuts-docs/players/faq/companions.md) · [AYN Thor test results](docs/1.2.1.md#ayn-thor-results)
+[Build from source or try the desktop preview](docs/build.md) · [Screen placement and removal](https://github.com/igawa6/peanuts-native/blob/dev/peanuts-docs/players/faq/companions.md) · [1.2.1 AYN Thor test results](docs/1.2.1.md#ayn-thor-results)
 
 ## What you can track
 
@@ -49,7 +55,7 @@ If Spira keeps waiting during gameplay, check the game version and title ID, the
 - **X-2** — Review dresspheres, Creature Creator recruits, trap pods and Fiend Arena cups.
 - **Both games** — Pin a goal, find routes between visited rooms, compare gear, bookmark subtitles and review your last five battles.
 
-Spira 1.2.1 is read-only. It keeps checks, pins and visited rooms on your device. Dialogue and battle reports last only for the session. Spira uses artwork from your copy when available. The download contains no game files.
+Spira on Android is read-only. It keeps checks, pins and visited rooms on your device. Dialogue and battle reports last only for the session. Spira uses artwork from your copy when available. The download contains no game files.
 
 ## Project notes
 

@@ -31,8 +31,33 @@ def manifest(version, digest, group_sizes):
             w.update(hide_bind='spira.' + binding, keep_min=match, keep_max=match)
         widgets.append(w)
 
+    # A fixed-scale gesture target reports a held finger, and carries the
+    # full tap coordinate so the sloping boundary can move. The smaller
+    # captions above it are also explicit controller focus destinations.
+    actions['launch']={'kind':'module','action':'launch','argument':'$payload'}
+    widgets.append({'type':'rect','rect':[0,0,1240,1080],'color':'#00000000',
+                    'id':'spira-launch','on_tap':'launch','need_bind':'spira.launcher',
+                    'pan_zoom':True,'min_zoom':1,'max_zoom':1,'payload':'$tap'})
+    area((22,943,310,103),'browse',0,'launcher')
+    area((592,943,380,103),'browse',1,'launcher')
+    area((960,0,280,115), '', flag='spira.reduce_motion', need='launcher')
+    # Commands reuses its parent tab. A selection and its confirmation
+    # occupy different rectangles for both touch and controller navigation.
+    area((879, 22, 322, 112), 'commands', 0, 'commands')
+    area((879, 22, 322, 112), 'commands', 1, 'panel')
+    area((43, 807, 200, 134), 'commands', 2, 'panel')
+    area((918, 807, 279, 134), 'commands', 3, 'order_confirm')
+    for i in range(2):
+        area((866+226*i, 157, 105, 92), 'commands', 4+i, 'order_pages')
+    area((43, 253, 519, 91), 'commands', 6, 'order_slot')
+    for i in range(4):
+        area((43+201*i, 157, 198, 88), 'commands', 10+i, 'order_list')
+    for i in range(5):
+        area((43, 348+90*i, 519, 88), 'commands', 20+i, 'order_rows')
+    for i in range(3):
+        area((575, 348+150*i, 622, 148), 'commands', 30+i, 'order_party')
+    area((575, 253, 622, 91), 'commands', 33, 'order_allies')
     party_widgets(area)
-    area((430,860,380,92), '', flag='spira.reduce_motion', need='launcher')
     area((575,155,285,90), 'history', 3, 'history')
     for i in range(3):
         area((1096,253+152*i,101,152), 'history', 4+i, 'history')
@@ -53,7 +78,6 @@ def manifest(version, digest, group_sizes):
     area((845, 844, 350, 100), 'history', 0, 'later')
     for i in range(2):
         area((879+164*i, 22, 164, 112), 'game', i, 'switch_game')
-        area((128, 480+178*i, 984, 148), 'browse', i, 'launcher')
         area((43+i*586, 695, 569, 233), 'shortcut', i, 'waiting')
         # The first equipment portrait starts at y=253.
         area((866+226*i, 157, 117, 96), 'turn', 2*i-1, 'paged')
@@ -153,11 +177,23 @@ def manifest(version, digest, group_sizes):
             flags[key] = 0
             actions['save.'+key] = {'kind': 'set_value', 'flag': key, 'value': '$'+key}
             store.append({'action': 'save.'+key, 'every_ms': 1})
+    # @nav is sampled after the native tick. Latch just a focus change
+    # for the following tick. It never becomes a persistent preference.
+    persisted=list(flags)
+    flags['spira.pad']=0
+    actions['remember.focus']={'kind':'set_value','flag':'spira.pad','value':'$spira.focus'}
+    store.append({'action':'remember.focus','every_ms':1})
+    derived=[
+        {'name':'spira.focus','expr':'spira.launcher && @nav.active && @nav.index < 2 ? @nav.index + 1 : 0'},
+        {'name':'spira.flush','expr':'spira.atlas.sync || (spira.launcher && spira.focus != @flag:spira.pad)'},
+    ]
+    order=[w.setdefault('id',f'focus-{i}') for i,w in enumerate(widgets[2:])]
     data = {'format': 1, 'title_id': TITLE, 'name': meta['name'], 'min_runtime': 25,
             'requires_module': True, 'module': module,
-            'canvas_w': 1240, 'canvas_h': 1080, 'background': '#FF17143C', 'nav': False,
+            'canvas_w': 1240, 'canvas_h': 1080, 'background': '#FF17143C',
+            'nav': {'enabled':True,'color':'#FFFFDE94','frame':3}, 'derived':derived,
             'module_tick_hidden': False,
-            'enforce_gate': {'point': 'spira.atlas.sync', 'max': 1}, 'enforce': store,
-            'flags': flags, 'persist_flags': list(flags),
-            'actions': actions, 'pages': [{'id': 'spira', 'widgets': widgets}]}
+            'enforce_gate': {'point': 'spira.flush', 'max': 1}, 'enforce': store,
+            'flags': flags, 'persist_flags': persisted,
+            'actions': actions, 'pages': [{'id': 'spira', 'widgets': widgets,'nav_order':order}]}
     return meta, data

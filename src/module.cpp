@@ -28,6 +28,15 @@ bool same_member(const Member& a,const Member& b) {
         a.level==b.level;
 }
 bool visible_delta(const Journal& a,const Journal& b) {
+    if(a.launcher()&&a.launch.changed(b.launch))return true;
+    if(a.desk.open!=b.desk.open)return true;
+    if(a.desk.open){
+        if(a.desk.revision!=b.desk.revision||orders::changed(a.frame,b.frame))return true;
+        for(int i=0;i<a.frame.count;i++)
+            if(a.recent[i].hp.amount!=b.recent[i].hp.amount||
+               a.recent[i].mp.amount!=b.recent[i].mp.amount)return true;
+        return false;
+    }
     if((a.launcher()||a.tab==Tab::Home)&&a.reduced_motion!=b.reduced_motion)return true;
     if(a.program!=b.program||a.tab!=b.tab||a.list!=b.list||a.x2!=b.x2||a.slot()!=b.slot()||a.offset()!=b.offset()||
        a.active()!=b.active()||a.frame.game!=b.frame.game)return true;
@@ -113,7 +122,9 @@ struct State {
             if(h.get_i64(h.userdata,goal_keys[i],-1)==value)stored_goal[i]=value;
             else dirty=true;
         }
-        if(visits.publish(h,now.charts,dirty))
+        // Controller focus is latched after the module tick. A focus change
+        // can also open the shared flag gate while the two guides are visible.
+        if(visits.publish(h,now.charts,dirty,now.launcher()))
             for(int i=0;i<2;i++)h.publish_i64(h.userdata,goal_keys[i]+6,now.goals[i].code());
     }
     atlas::Field field;
@@ -123,6 +134,8 @@ struct State {
     std::chrono::steady_clock::time_point last{}, last_flags{};
     uint64_t sequence=0, required=0;
     std::atomic<uint64_t> delivered{0};
+    std::atomic<int> displayed_shift{0};
+    std::atomic<icons::Playback> playback{icons::Playback::Idle};
     unsigned stale=0, missing=0, settle=0;
     bool moving=false;
     Tab tapped=Tab::Collection;
@@ -132,7 +145,26 @@ struct State {
     bool ready() const {return !moving&&!settle;}
     bool accept(const char* op,int64_t arg){
         if(!op||(!ready()&&std::strcmp(op,"tab")))return false;
+        if(!std::strcmp(op,"launch")){
+            if(!now.launcher())return false;
+            const auto x=uint64_t(arg)>>32,y=uint64_t(uint32_t(arg));
+            if(x>=W||y>=H||(x>=960&&y<115))return false;
+            op="browse";
+            arg=Launch::side(int(x),int(y),displayed_shift.load())-1;
+        }
         if(now.launcher()&&std::strcmp(op,"browse"))return false;
+        if(now.desk.open&&std::strcmp(op,"commands")&&std::strcmp(op,"tab"))return false;
+        if(!std::strcmp(op,"commands")){
+            // A target, wearer or item may have moved under the held pixels.
+            // Back and disabling input remain available on an old frame.
+            bool leave=arg==orders::Desk::Back||(arg==orders::Desk::Toggle&&now.desk.enabled);
+            if(!leave&&(stale||!now.commands_available()||arg<0||arg>orders::Desk::Allies||
+               painted.desk.open!=now.desk.open||painted.desk.revision!=now.desk.revision||
+               orders::changed(now.frame,painted.frame)||delivered.load()<required))return false;
+            if(!now.act(op,int(arg)))return false;
+            moving=true;
+            return true;
+        }
         // A new subtitle can shift all three ribbons between sample and
         // publish. Never bookmark a different speaker under the held image.
         if(!std::strcmp(op,"history")&&arg>=4&&
@@ -250,7 +282,7 @@ struct State {
         const bool gap=stale||t-last>std::chrono::milliseconds(700);
         last=t;
         Frame f{};
-        const bool inventory=(now.profile.open()&&now.profile.panel==PartyFocus::Panel::Status)||
+        const bool inventory=now.desk.open||(now.profile.open()&&now.profile.panel==PartyFocus::Panel::Status)||
                              (now.tab==Tab::Loadout&&now.loadout.section!=2);
         // A verified game may spend minutes on its own title screen
         // before it has a party. Only an absent program returns to the
@@ -277,12 +309,50 @@ struct State {
             stale=0;now.observe(f,gap);
         }else{
             now.frame.loadout={};
+            if(now.desk.open)now.desk.halt(orders::Notice::Interrupted);
             if(stale<3&&++stale==3&&now.frame.game!=Game::Unknown)now.observe({});
         }
         position();
     }
     using Clock=std::chrono::steady_clock;
     void publish(const Host& h,Clock::time_point clock=Clock::now()) {
+        bool pump=false;
+        if(now.launcher()){
+            const auto value=[&](const char* key){
+                return h.get_i64?h.get_i64(h.userdata,key,0):0;
+            };
+            auto focus=value("@flag:spira.pad");
+            // Runtime 25 exposes the current contact on a pan_zoom target.
+            // Its zoom is fixed at 1. A lift still triggers one normal tap.
+            if(value("@view_touch_down:spira-launch")){
+                auto x=value("@view_touch_x:spira-launch");
+                auto y=value("@view_touch_y:spira-launch");
+                focus=x<0||x>=W||y<0||y>=H||(x>=960&&y<115)?0:
+                    Launch::side(int(x),int(y),displayed_shift.load());
+            }
+            const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(clock.time_since_epoch()).count();
+            auto& page=now.launch;
+            const int before=page.shot;
+            page.tick(focus==1||focus==2?int(focus):0,ms,now.reduced_motion);
+            if(page.focus&&before>=0&&page.focus==painted.launch.focus&&
+               page.take[page.focus-1]==painted.launch.take[page.focus-1]&&
+               now.reduced_motion==painted.reduced_motion){
+                const auto status=playback.load();
+                if(status==icons::Playback::Missing){
+                    // Still art needs no movie-rate repaint.
+                    page.shot=before;page.playing=false;page.blocked=true;
+                }else if(status==icons::Playback::Waiting){
+                    pump=true;
+                    page.shot=painted.launch.shot;
+                    // Stall only the movie clock, never the input or the seam.
+                    if(!now.reduced_motion){
+                        page.cycle=painted.launch.cycle;
+                        page.start=ms-Launch::duration-
+                            (page.cycle*Launch::period+page.shot)*Launch::frame_ms;
+                    }
+                }
+            }
+        }
         // The asset worker cannot query view state. Sample the same camera
         // the runtime uses for its image transform, leaving pinch/pan to it.
         if(now.tab==Tab::Map&&h.get_f64){
@@ -296,8 +366,9 @@ struct State {
         const bool same_floor=now.tab==Tab::Map&&painted.tab==Tab::Map&&
             now.x2==painted.x2&&now.chart().inside()&&painted.chart().inside()&&
             now.chart().revision==painted.chart().revision;
-        const bool drawing=same_floor&&(settle||delivered.load(std::memory_order_acquire)<sequence);
-        const bool change=sequence==0||moving||(!drawing&&visible_delta(now,painted));
+        const bool drawing=(same_floor||(now.launcher()&&painted.launcher()))&&
+                           (settle||delivered.load(std::memory_order_acquire)<sequence);
+        const bool change=sequence==0||moving||(!drawing&&(pump||visible_delta(now,painted)));
         // At most one cosmetic frame in flight. Skip missed frames on a slow
         // device, and never let an effect delay a touch or a live update.
         int next=phase;
@@ -314,7 +385,8 @@ struct State {
         if(change||next!=phase){
             phase=next;tapped=Tab::Collection;
             const uint64_t id=++sequence;
-            if(moving||id==1||now.program!=painted.program||now.slot()!=painted.slot()||now.x2!=painted.x2||
+            if(moving||id==1||now.desk.open!=painted.desk.open||
+               (now.desk.open&&orders::changed(now.frame,painted.frame))||now.program!=painted.program||now.slot()!=painted.slot()||now.x2!=painted.x2||
                (now.tab==Tab::Dialogue&&now.book().revision!=painted.book().revision)||
                (now.tab==Tab::Map&&now.chart().revision!=painted.chart().revision)||
                (now.group()>=0&&now.automatic(now.group())!=painted.automatic(now.group()))){
@@ -328,11 +400,29 @@ struct State {
             std::snprintf(token,sizeof(token),"module:spira:%llu",static_cast<unsigned long long>(id));
         }
         if(settle&&delivered.load(std::memory_order_acquire)>=required)--settle;
-        const bool interactive=ready();
+        const bool interactive=ready()&&!now.desk.open;
         auto d=h.userdata;
         h.begin_output(d);
         h.publish_text(d,"spira.frame",token);
         h.publish_i64(d,"spira.animating",phase<Motion::end);
+        const auto& desk=now.desk;
+        const bool pad=ready()&&desk.open;
+        h.publish_i64(d,"spira.commands",interactive&&now.commands_available());
+        h.publish_i64(d,"spira.panel",pad);
+        h.publish_i64(d,"spira.order_list",pad&&desk.idle());
+        h.publish_i64(d,"spira.order_slot",pad&&desk.idle()&&desk.section==orders::Section::Gear);
+        bool aim=pad&&desk.stage==orders::Stage::Target;
+        bool opponents=aim&&desk.intent.choice.aim==controls::Aim::Enemy;
+        bool roster=pad&&(desk.idle()||(aim&&!opponents));
+        bool choices=pad&&(desk.idle()||opponents);
+        bool confirm=pad&&(desk.stage==orders::Stage::OptIn||
+                            (desk.stage==orders::Stage::Check&&now.frame.menu.link!=controls::Link::Off)||
+                            (desk.idle()&&desk.selected>=0));
+        h.publish_i64(d,"spira.order_party",roster);
+        h.publish_i64(d,"spira.order_allies",roster&&desk.ally_pages(now.frame)>1);
+        h.publish_i64(d,"spira.order_rows",choices);
+        h.publish_i64(d,"spira.order_pages",choices&&desk.pages(now.frame)>1);
+        h.publish_i64(d,"spira.order_confirm",confirm);
         h.publish_i64(d,"spira.members",interactive&&now.tab==Tab::Party&&now.active()?
                       now.profile.gate(now.frame,now.party_page):0);
         const bool profile=interactive&&now.tab==Tab::Party&&now.active()&&now.profile.detail(now.frame);
@@ -420,6 +510,7 @@ void* create(const Host* h,const char*){
 void configure(void* p,const EdenDsmodHostExtensions*) {
     if(p){
         auto& state=*static_cast<State*>(p);
+        state.now.desk={};
         state.flags_page=-1;
         state.visits.attach();
         state.goals_loaded=false;
@@ -453,6 +544,8 @@ EdenDsmodBool image(void* p,const Host* host,const char* key,void* receiver,Eden
     {
         std::lock_guard<std::mutex> guard(state.lock);
         if(version>state.delivered.load(std::memory_order_relaxed)){
+            state.displayed_shift.store(snap.journal.launcher()?snap.journal.launch.shift:0);
+            state.playback.store(state.art.playback());
             state.visible=state.art.markers();
             state.delivered.store(version,std::memory_order_release);
         }
