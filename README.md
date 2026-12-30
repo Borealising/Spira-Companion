@@ -10,13 +10,13 @@ Both games preview side by side while the collection menu is open. Start X or X-
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/user-attachments/assets/060eee57-f603-46b3-9d98-c0929549d8bf">
-    <img src="https://github.com/user-attachments/assets/ec5dc712-914d-411f-8beb-552f2b6a29f3" width="434" alt="Spira’s split launch menu plays silent scenes from X and X-2 side by side. Each side fades independently into its next scene.">
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/user-attachments/assets/3fd8f67d-f602-477f-be00-bb2043b792ed">
+    <img src="https://github.com/user-attachments/assets/b4b9133b-6776-41dc-b427-df7f02adc82e" width="434" alt="Spira’s split launch menu plays silent scenes from X and X-2 side by side. Each side fades independently into its next scene.">
   </picture>
   <br>
   <strong>Launch menu · <a href="https://github.com/Borealising/Spira-Companion/releases/tag/v1.3.0">Spira 1.3.0</a></strong>
   <br>
-  <sub>15-second desktop preview with local game artwork and both handoffs · <a href="https://github.com/user-attachments/assets/060eee57-f603-46b3-9d98-c0929549d8bf">View AYN Thor screenshot</a></sub>
+  <sub>15-second desktop preview with local game artwork and both handoffs · <a href="https://github.com/user-attachments/assets/3fd8f67d-f602-477f-be00-bb2043b792ed">View AYN Thor screenshot</a></sub>
 </p>
 
 | X · Growth | X-2 · Battle | X-2 · Home |
