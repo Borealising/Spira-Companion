@@ -6,13 +6,13 @@ Play **Final Fantasy X / X-2 HD Remaster** on the top screen and use the lower t
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/user-attachments/assets/c5ed5faf-5138-49ad-8866-67b095b613ab">
-    <img src="https://github.com/user-attachments/assets/9652b6c9-8351-4fdd-bf4d-6fd85cbb3a85" width="434" alt="Spira’s launch menu expands each selection in turn, showing the title art and a scene from Final Fantasy X and X-2.">
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/user-attachments/assets/060eee57-f603-46b3-9d98-c0929549d8bf">
+    <img src="https://github.com/user-attachments/assets/ec5dc712-914d-411f-8beb-552f2b6a29f3" width="434" alt="Spira’s launch menu expands each selection in turn, showing the title art and a scene from Final Fantasy X and X-2.">
   </picture>
   <br>
   <strong>Launch menu · <a href="https://github.com/Borealising/Spira-Companion/releases/tag/v1.3.0-test.1">Spira 1.3.0 Test 1</a></strong>
   <br>
-  <sub>Recorded in the desktop preview with local game files. In Spira, focusing a title plays a scene from that game.</sub>
+  <sub>Desktop preview with local game artwork and cutscenes · <a href="https://github.com/user-attachments/assets/060eee57-f603-46b3-9d98-c0929549d8bf">View still image</a></sub>
 </p>
 
 | 1.2.1 · Launch | X · Growth | X-2 · Battle |
