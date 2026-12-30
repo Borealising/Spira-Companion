@@ -6,13 +6,13 @@ Play **Final Fantasy X / X-2 HD Remaster** on the top screen and use the lower t
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/launch-130-still.webp">
-    <img src="docs/screenshots/launch-130-test.webp" width="434" alt="The launch menu shifts diagonally as Final Fantasy X and X-2 take turns expanding into full color.">
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/user-attachments/assets/c5ed5faf-5138-49ad-8866-67b095b613ab">
+    <img src="https://github.com/user-attachments/assets/9652b6c9-8351-4fdd-bf4d-6fd85cbb3a85" width="434" alt="Spira’s launch menu expands each selection in turn, showing the title art and a scene from Final Fantasy X and X-2.">
   </picture>
   <br>
   <strong>Launch menu · <a href="https://github.com/Borealising/Spira-Companion/releases/tag/v1.3.0-test.1">Spira 1.3.0 Test 1</a></strong>
   <br>
-  <sub>This preview uses Spira’s own artwork. With compatible game files, the menu shows the original titles and scenes from each game.</sub>
+  <sub>Recorded in the desktop preview with local game files. In Spira, focusing a title plays a scene from that game.</sub>
 </p>
 
 | 1.2.1 · Launch | X · Growth | X-2 · Battle |
@@ -31,7 +31,16 @@ Play **Final Fantasy X / X-2 HD Remaster** on the top screen and use the lower t
 <details>
 <summary>Default artwork without game files</summary>
 
-These previews use sample data and Spira’s own artwork.
+Without compatible game files, Spira uses its own artwork. The tracker examples below use sample data.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/launch-130-still.webp">
+    <img src="docs/screenshots/launch-130-test.webp" width="434" alt="The launch menu shifts diagonally as Final Fantasy X and X-2 take turns expanding into full color.">
+  </picture>
+  <br>
+  <sub>Spira 1.3.0 Test 1 · Launch menu with default artwork</sub>
+</p>
 
 | X · Monster Arena | X-2 · Creature Creator | X-2 · Battle |
 | :---: | :---: | :---: |
