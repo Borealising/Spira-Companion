@@ -296,6 +296,9 @@ struct State {
     using Clock=std::chrono::steady_clock;
     void publish(const Host& h,Clock::time_point clock=Clock::now()) {
         const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(clock.time_since_epoch()).count();
+        const auto game_fps=[&]{
+            return h.get_f64?h.get_f64(h.userdata,"@perf.fps",-1):-1.;
+        };
         if(now.launcher()){
             const auto value=[&](const char* key){
                 return h.get_i64?h.get_i64(h.userdata,key,0):0;
@@ -312,7 +315,7 @@ struct State {
             auto& page=now.launch;
             if(page.shot>=0&&painted.launcher()&&painted.launch.shot>=0&&
                playback.load()==icons::Playback::Missing)page.blocked=true;
-            page.tick(focus==1||focus==2?int(focus):0,ms,now.reduced_motion);
+            page.tick(focus==1||focus==2?int(focus):0,ms,now.reduced_motion,game_fps());
         }else if(!now.reduced_motion&&sequence&&painted.launcher()&&now.program!=Game::Unknown){
             // Only the checked program can confirm a launch. Guide taps,
             // guessed button mappings and temporary empty parties cannot.
@@ -320,7 +323,7 @@ struct State {
             now.launch.choose(now.program==Game::X2?2:1,ms);
         }else if(now.launch.opening){
             if(now.reduced_motion)now.launch={};
-            else now.launch.advance(ms);
+            else now.launch.advance(ms,game_fps(),painted.launch.opening);
         }
         // The asset worker cannot query view state. Sample the same camera
         // the runtime uses for its image transform, leaving pinch/pan to it.

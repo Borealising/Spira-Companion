@@ -35,6 +35,42 @@ int main(){
         if(n%30>=8)assert(focus.shift==(side==1?86:side==2?-86:0));
     }
     for(int side:{1,2}){
+        // On the Thor, 42 module ticks could draw the whole transition
+        // during an interval in which neither surface was presenting.
+        Launch paused;
+        paused.tick(0,0,false,30.);
+        paused.choose(side,1000);
+        for(int at=1000;at<3130;at+=16)paused.advance(at,0.);
+        assert(paused.opening==1&&!paused.shift);
+        paused.advance(3140,14.);
+        assert(paused.opening>1&&paused.opening<33);
+        for(int at=3160;at<=3600;at+=20)paused.advance(at,30.);
+        assert(paused.shift==(side==1?158:-158));
+        assert(paused.opening>Launch::expand_ms);
+        const auto saved=paused.opening;
+        for(int at=3620;at<=3850;at+=20)paused.advance(at,30.,saved);
+        assert(paused.opening==saved+67);
+        for(int at=3860;at<=4150;at+=20)paused.advance(at,30.);
+        assert(!paused.opening);
+        // Missing telemetry and devices that only report zero run normally.
+        for(double fps:{-1.,0.}){
+            Launch absent;
+            absent.tick(0,0,false,fps);
+            absent.choose(side,100);
+            for(int t=0;t<=Launch::total_ms;t+=10)absent.advance(100+t,fps);
+            assert(!absent.opening);
+        }
+        Launch stale;
+        stale.tick(0,0,false,30.);
+        stale.choose(side,200);
+        for(int t=0;t<Launch::max_pause_ms+800;t+=20)stale.advance(200+t,0.);
+        assert(!stale.opening);
+        Launch suspended;
+        suspended.choose(side,0);
+        suspended.advance(2000);
+        assert(suspended.opening>0&&suspended.opening<100);
+        suspended.advance(6000);
+        assert(!suspended.opening);
         Launch loop;
         loop.tick(3-side,0,false);
         loop.tick(3-side,3700,false);
