@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 from io import BytesIO
 
 from PIL import Image, ImageChops
@@ -38,10 +39,15 @@ def check_launch(preview):
         assert Image.open(BytesIO(still)).tobytes() == image.crop((0, 0, 1240, 1080)).tobytes()
         return still
 
+    for x, y, sequel in ((720, 125, 1), (500, 950, 0), (1100, 61, 1)):
+        act(1, 0)
+        act(2, x, y)
+        assert preview.bind('spira.switch_game') and preview.bind('spira.sequel') == sequel
     for sequel in (0, 1):
         act(1, 0)
         assert preview.bind('spira.launcher') and not preview.bind('spira.switch_game')
-        act(2, 455, 520 + 178*(1-sequel))
+        # Same x, opposite sides of the diagonal.
+        act(2, 620, 400 if sequel else 730)
         assert preview.bind('spira.switch_game') and preview.bind('spira.sequel') != sequel
         act(2, 961 + 164*sequel, 82)
         assert preview.bind('spira.sequel') == sequel
@@ -131,7 +137,16 @@ def exercise(preview, scene):
         assert moving
         return still(0)
 
-    home = still(1, scene)
+    from_launcher = preview.bind('spira.launcher')
+    first_frame = home = still(1, scene)
+    if from_launcher and preview.lib.launch_motion():
+        assert preview.bind('spira.opening') and not preview.bind('spira.hub')
+        # Run the actual desktop handoff until it exposes Home's controls.
+        deadline = time.monotonic()+4
+        while preview.bind('spira.opening') and time.monotonic()<deadline:
+            home = still(0)
+        assert preview.bind('spira.hub') and not preview.bind('spira.opening')
+        assert home != first_frame
     sequel = scene == 5
     assert bool(preview.bind('spira.sequel')) == sequel
     visits = [(610, 198), (650, 340), (838, 532), (900, 715), (230, 315),

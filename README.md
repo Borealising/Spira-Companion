@@ -1,37 +1,41 @@
 # Spira
 
-Play **Final Fantasy X / X-2 HD Remaster** on the top screen and use the lower touchscreen for maps, party stats, gear and dialogue.
+Play **Final Fantasy X / X-2 HD Remaster** on the top screen and use touch or a controller to explore maps, party stats, gear and dialogue below.
 
-**[Download Spira 1.2.1 for Android](https://github.com/Borealising/Spira-Companion/releases/download/v1.2.1/0100BC300CB48000-Spira-1.2.1.dsmod.zip)** · [Install](#build-and-install) · [Player guide](docs/guide.md) · [Changelog](CHANGELOG.md)
+**[Download Spira 1.3.0](https://github.com/Borealising/Spira-Companion/releases/download/v1.3.0/0100BC300CB48000-Spira-1.3.0.dsmod.zip)** · [Release notes](https://github.com/Borealising/Spira-Companion/releases/tag/v1.3.0) · [Install](#build-and-install) · [Player guide](docs/guide.md) · [Changelog](CHANGELOG.md)
+
+Both games preview side by side while the collection menu is open. Start X or X-2 on the upper screen and watch its panel expand into Home below. To browse before you play, tap either guide.
+
+**Controller** — Press **− + ZR** together (Select + R2 on a Thor with standard bindings). Release both, then move with the D-pad or left stick. A gold line marks the selected title. Press **A** to open its guide or **B** to return control to the game.
 
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/user-attachments/assets/060eee57-f603-46b3-9d98-c0929549d8bf">
-    <img src="https://github.com/user-attachments/assets/ec5dc712-914d-411f-8beb-552f2b6a29f3" width="434" alt="Spira’s launch menu expands each selection in turn, showing the title art and a scene from Final Fantasy X and X-2.">
+    <img src="https://github.com/user-attachments/assets/ec5dc712-914d-411f-8beb-552f2b6a29f3" width="434" alt="Spira’s split launch menu plays silent scenes from X and X-2 side by side. Each side fades independently into its next scene.">
   </picture>
   <br>
-  <strong>Launch menu · <a href="https://github.com/Borealising/Spira-Companion/releases/tag/v1.3.0-test.1">Spira 1.3.0 Test 1</a></strong>
+  <strong>Launch menu · <a href="https://github.com/Borealising/Spira-Companion/releases/tag/v1.3.0">Spira 1.3.0</a></strong>
   <br>
-  <sub>Desktop preview with local game artwork and cutscenes · <a href="https://github.com/user-attachments/assets/060eee57-f603-46b3-9d98-c0929549d8bf">View still image</a></sub>
+  <sub>15-second desktop preview with local game artwork and both handoffs · <a href="https://github.com/user-attachments/assets/060eee57-f603-46b3-9d98-c0929549d8bf">View AYN Thor screenshot</a></sub>
 </p>
 
-| 1.2.1 · Launch | X · Growth | X-2 · Battle |
+| X · Growth | X-2 · Battle | X-2 · Home |
 | :---: | :---: | :---: |
-| ![The two guides over a sunlit lagoon](docs/screenshots/launch-121.png) | ![Tidus's eight field stats and AP to the next Sphere Level](docs/screenshots/growth-121.png) | ![Rikku and Paine in battle with the field layout and a recent HP change](docs/screenshots/battle-121.png) |
+| ![Tidus's eight field stats and AP to the next Sphere Level](docs/screenshots/growth-121.png) | ![Rikku and Paine in battle with the field layout and a recent HP change](docs/screenshots/battle-121.png) | ![Rikku and Paine with the Home shortcuts and their dresspheres](docs/screenshots/home-x2-121.png) |
 
 <details>
 <summary>More screenshots from the AYN Thor</summary>
 
-| X · Zanarkand | X · Monster Arena | X-2 · Home |
+| X · Zanarkand | X · Monster Arena | X-2 · Party |
 | :---: | :---: | :---: |
-| ![Tidus’s heading and nearby markers on the main roadway](docs/screenshots/roadway-121.png) | ![All 13 hunting areas with their names hidden on an early save](docs/screenshots/arena-121.png) | ![Rikku and Paine with the Home shortcuts and their dresspheres](docs/screenshots/home-x2-121.png) |
+| ![Tidus’s heading and nearby markers on the main roadway](docs/screenshots/roadway-121.png) | ![All 13 hunting areas with their names hidden on an early save](docs/screenshots/arena-121.png) | ![Party details in X-2](docs/screenshots/thor-x2.png) |
 
 </details>
 
 <details>
 <summary>Default artwork without game files</summary>
 
-Without compatible game files, Spira uses its own artwork. The tracker examples below use sample data.
+Spira reads the title art and silent scenes from your installation. If those files are unavailable, the launcher uses the original scenery below. The tracker examples use sample data.
 
 <p align="center">
   <picture>
@@ -39,7 +43,7 @@ Without compatible game files, Spira uses its own artwork. The tracker examples 
     <img src="docs/screenshots/launch-130-test.webp" width="434" alt="The launch menu shifts diagonally as Final Fantasy X and X-2 take turns expanding into full color.">
   </picture>
   <br>
-  <sub>Spira 1.3.0 Test 1 · Launch menu with default artwork</sub>
+  <sub>Spira 1.3.0 · Launch menu with default artwork</sub>
 </p>
 
 | X · Monster Arena | X-2 · Creature Creator | X-2 · Battle |
@@ -59,9 +63,9 @@ Use [Eden Duo](https://github.com/igawa6/eden-duo) or [Peanuts Native](https://g
 3. Local packages can run native code. Only select **I trust this file** and **Install** if you trust the source.
 4. Launch the collection and choose X or X-2. Spira opens the matching guide automatically.
 
-If Spira keeps waiting during gameplay, check the game version and title ID, then restart the game.
+For a still launch screen, set **Transitions** to **Off** on Home. If Spira keeps waiting during gameplay, check the game version and title ID, then restart the game.
 
-[Build from source or try the desktop preview](docs/build.md) · [Screen placement and removal](https://github.com/igawa6/peanuts-native/blob/dev/peanuts-docs/players/faq/companions.md) · [AYN Thor test results](docs/1.2.1.md#ayn-thor-results)
+[Build from source or try the desktop preview](docs/build.md) · [Screen placement and removal](https://github.com/igawa6/peanuts-native/blob/dev/peanuts-docs/players/faq/companions.md) · [1.3.0 AYN Thor tests](docs/1.3.0.md#ayn-thor-results)
 
 ## What you can track
 
@@ -69,11 +73,11 @@ If Spira keeps waiting during gameplay, check the game version and title ID, the
 - **X-2** — Review dresspheres, Creature Creator recruits, trap pods and Fiend Arena cups.
 - **Both games** — Pin a goal, find routes between visited rooms, compare gear, bookmark subtitles and review your last five battles.
 
-Spira 1.2.1 is read-only. It keeps checks, pins and visited rooms on your device. Dialogue and battle reports last only for the session. Spira uses artwork from your copy when available. The download contains no game files.
+Spira on Android is read-only. It keeps checks, pins and visited rooms on your device. Dialogue and battle reports last only for the session. Spira uses artwork from your copy when available. The download contains no game files.
 
 ## Project notes
 
-The [1.3.0 roadmap](https://github.com/Borealising/Spira-Companion/milestone/1) covers optional battle, item and equipment controls. The [Eden Duo catalog](https://github.com/igawa6/eden-duo-companions#final-fantasy-x-x-2-hd-remaster) reviews releases separately.
+Battle, item and equipment controls remain [future work](https://github.com/Borealising/Spira-Companion/milestone/1). The [Eden Duo catalog](https://github.com/igawa6/eden-duo-companions#final-fantasy-x-x-2-hd-remaster) reviews releases separately.
 
 When reporting an issue, include the game, Spira version and what differed between screens. Leave out game files, artwork, dialogue, saves and private logs.
 

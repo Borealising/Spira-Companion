@@ -20,7 +20,7 @@ FLAGS = ['-std=c++17', '-O2', '-fno-exceptions', '-fno-rtti', '-fvisibility=hidd
          '-Wall', '-Wextra', '-Werror']
 UI = sorted(p.relative_to(ROOT) for d in ('icons', 'ui', 'tracker', 'atlas', 'loadout')
             for p in (ROOT/'src'/d).glob('*.cpp'))
-VERSION = '1.2.1'
+VERSION = '1.3.0'
 
 def run(cmd):
     subprocess.run([str(x) for x in cmd], check=True)
@@ -67,7 +67,8 @@ def main():
     parser.add_argument('--host-only',action='store_true')
     parser.add_argument('--preview',type=Path)
     opts=parser.parse_args()
-    if not re.fullmatch(r'\d+\.\d+\.\d+',opts.version):parser.error('Use a three-part version number')
+    if not re.fullmatch(r'\d+\.\d+\.\d+(?:-test\.[1-9]\d*)?',opts.version):
+        parser.error('Use a three-part version, optionally followed by -test.N')
     if not (opts.host_only or opts.ndk):parser.error('Set ANDROID_NDK_HOME or use --ndk')
     with tempfile.TemporaryDirectory(prefix='spira-') as td:
         tmp=Path(td)
@@ -121,7 +122,7 @@ def main():
         binary=tmp/(TITLE+'.so')
         run([clang,*FLAGS,*includes,'-fPIC','-shared','-static-libstdc++',
              '-Wl,-z,defs,-z,max-page-size=16384,--exclude-libs,ALL',
-             *module,*code,'-lz','-o',binary])
+             *module,*code,'-lz','-lmediandk','-o',binary])
         run([strip,'--strip-unneeded',binary])
         symbols=subprocess.check_output([clang.parent/'llvm-nm','-D','--defined-only',binary],text=True)
         exports={s.split()[-1] for s in symbols.splitlines() if s.strip()}

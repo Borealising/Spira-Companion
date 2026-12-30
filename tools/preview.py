@@ -43,7 +43,7 @@ class Preview:
         _, panel = manifest(VERSION, '0'*64, groups)
         self.actions = panel['actions']
         self.widgets = panel['pages'][0]['widgets']
-        self.chart = next(w['rect'] for w in self.widgets if w.get('pan_zoom'))
+        self.chart = next(w['rect'] for w in self.widgets if w.get('id')=='spira-chart')
         self.reset = None
         self.interval = lib.phase_ms()
         self.steps = lib.phase_count()
@@ -97,22 +97,29 @@ class Preview:
             self.lib.home()
         elif command == [0]:
             pass
-        elif len(command) == 2 and command[0] == 1 and 0 <= command[1] <= 10:
+        elif (len(command) in (2, 3) and command[0] == 1 and 0 <= command[1] <= 10
+              and (len(command) == 2 or command[2] in (0, 1))):
             self.camera(1)
+            self.lib.highlight(0, command[2] if len(command) == 3 else 0)
             self.lib.scene(command[1])
         elif len(command) == 3 and command[0] == 2:
             self.hit(*command[1:])
         elif len(command) == 3 and command[0] == 3:
             if self.bind('spira.picture'):
                 self.camera(self.zoom, *command[1:])
+        elif (len(command) == 3 and command[0] == 5 and command[1] in (0, 1, 2)
+              and command[2] in (0, 1)):
+            self.lib.highlight(*command[1:])
         else:
             raise ValueError
         # The image worker acknowledges each publication synchronously here.
-        # Drain the host's settle ticks before re-enabling taps on a still.
+        # Render one opening frame per request. If the handoff finishes
+        # during a later settle tick, Home would appear before its touch
+        # targets were live, with no animation left to request the next tick.
         for _ in range(3):
             ptr = self.render()
             moving = self.bind('spira.animating')
-            if moving:
+            if moving or command[0] == 5 or self.bind('spira.opening'):
                 break
         # Send one lossless destination image and just the changing rows
         # from each native frame. Network and PNG latency cannot stretch
@@ -145,7 +152,10 @@ class Preview:
             result.paste(Image.frombytes('RGBA', (1240, extra), b''.join(strips)), (0, 1080))
             frame = result
         buf = BytesIO()
-        frame.save(buf, 'PNG', compress_level=1)
+        if pack and (self.bind('spira.opening') or (command[0] == 5 and self.lib.launching())):
+            frame.convert('RGB').save(buf, 'JPEG', quality=92, subsampling=0)
+        else:
+            frame.save(buf, 'PNG', compress_level=1)
         return buf.getvalue(), moving
 
 
@@ -182,6 +192,13 @@ select{padding:7px 8px}
 p{font-size:13px;color:var(--muted);margin:12px 0 0;max-width:32ch;min-height:3em}
 canvas{display:block;width:min(calc(97vw - 280px),calc(114.8dvh - 44px),1240px);height:auto;
  touch-action:none;cursor:pointer;box-shadow:0 16px 60px #01040f80;outline:1px solid #abbfe644}
+.screen{position:relative;justify-self:center}
+#guides{position:absolute;inset:0;--a:50%;--z:50%}
+#guides button{position:absolute;inset:0;width:100%;height:100%;border:0;background:none;
+ outline:0;touch-action:manipulation;border-radius:0;box-shadow:none;padding:0}
+#guides button:first-child{clip-path:polygon(0 0,var(--a) 0,var(--z) 100%,0 100%)}
+#guides button:nth-child(2){clip-path:polygon(var(--a) 0,100% 0,100% 100%,var(--z) 100%)}
+#guides button:focus-visible{box-shadow:inset 0 0 0 3px var(--gold)}
 @media (max-height:635px) and (min-width:761px){
  header{margin:0 0 10px}h1{font-size:32px}button{padding:6px}section,label{margin:10px 0}label{padding-top:9px}
  h2,h3,p{margin:5px 0}}
@@ -211,11 +228,17 @@ canvas{display:block;width:min(calc(97vw - 280px),calc(114.8dvh - 44px),1240px);
 <section><h3>Final Fantasy X-2</h3>
 <div class="row"><button data-id="4">Title</button><button data-id="5">Field</button><button data-id="6">Battle</button></div>
 <div class="row"><button data-id="10">Creature Creator</button></div></section>
-<label>Tab preview<select id="speed" aria-label="Tab preview speed"><option value="1">Real time</option>
+<label>Motion<select id="speed" aria-label="Preview motion"><option value="1">Real time</option>
 <option value="4">Slow ×4</option><option value="0">Still</option></select></label>
 <p role="status">Preparing the lower screen…</p>
 </aside>
+<div class="screen">
 <canvas width="1240" height="1080" aria-label="Interactive lower screen"></canvas>
+<div id="guides" role="group" aria-label="Game guides" hidden>
+<button aria-label="Open Final Fantasy X guide"></button>
+<button aria-label="Open Final Fantasy X-2 guide"></button>
+</div>
+</div>
 </main>
 <script>
 const panel=document.querySelector('canvas'),ctx=panel.getContext('2d');
@@ -223,8 +246,44 @@ const statusLine=document.querySelector('[role=status]'),speed=document.querySel
 const scenes=document.querySelectorAll('[data-id]'),home=document.querySelector('#home');
 const samples=['launch','x-title','x-field','x-battle','x2-title','x2-field','x2-battle','x-growth','x-modes','x-arena','x2-creatures'];
 let down=null,chart=null,queue=Promise.resolve(),finish=()=>{},scene=0,latest=0;
-if(matchMedia('(prefers-reduced-motion: reduce)').matches)speed.value='0';
-speed.onchange=()=>finish();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const guides=document.querySelector('#guides'),[x,x2]=guides.children;
+let hot=0, timer=0, opening=false;
+document.addEventListener('keydown',e=>{
+ if(guides.hidden||e.defaultPrevented||e.altKey||e.metaKey||e.ctrlKey||
+    ![document.body,panel].includes(e.target))return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+  e.preventDefault();(e.key==='ArrowLeft'?x:x2).focus();
+ }
+});
+if(reduce.matches)speed.value='0';
+function hover(side,force=false){
+ if(guides.hidden||(!force&&hot===side))return;
+ hot=side;
+ show(5,hot,Number(speed.value==='0'));
+}
+speed.onchange=()=>{finish();if(opening)show(5,0,Number(speed.value==='0'));else hover(hot,true)};
+reduce.onchange=()=>{speed.value=reduce.matches?'0':'1';speed.onchange()};
+for(const [button,side] of [[x,1],[x2,2]]){
+ button.onpointerenter=e=>{if(e.pointerType!=='touch')hover(side)};
+ button.onpointerdown=e=>{if(e.isPrimary&&e.button===0)hover(side)};
+ button.onfocus=()=>hover(side);
+ button.onkeydown=e=>{
+  if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+   e.preventDefault();
+   (e.key==='ArrowLeft'||e.key==='Home'?x:x2).focus();
+  }else if(e.key==='Escape'){button.blur();hover(0)}
+ };
+ button.onclick=()=>show(2,side===1?180:782,994);
+}
+guides.onpointerleave=()=>hover(x.matches(':focus-visible')?1:x2.matches(':focus-visible')?2:0);
+guides.onpointercancel=()=>hover(0);
+guides.onfocusout=e=>{if(!guides.contains(e.relatedTarget))hover(0)};
+document.addEventListener('visibilitychange',()=>{
+ clearTimeout(timer);
+ if(document.hidden){hot=0;return}
+ if(opening)show(0);else hover(hot,true);
+});
 function paint(img,motion){
  finish();
  const w=panel.width,h=panel.height,scale=Number(speed.value);
@@ -247,10 +306,26 @@ function paint(img,motion){
  request=requestAnimationFrame(frame);
 }
 async function render(command,id){
+ if(command[0]===5&&(id!==latest||(guides.hidden&&!opening)))return;
+ const at=performance.now();
  const r=await fetch('/frame',{method:'POST',headers:{'X-Spira':'preview'},body:command.join(',')});
  if(!r.ok)throw Error('Renderer unavailable');
  const img=await createImageBitmap(await r.blob());
+ if(command[0]===5&&id!==latest){img.close();return}
  paint(img,id===latest?r.headers.get('X-Spira-Motion'):null);
+ const [shift,playing,,topEdge,bottomEdge,shot]=r.headers.get('X-Spira-Launch').split(',').map(Number);
+ const launch=r.headers.get('X-Launcher')==='1';
+ opening=r.headers.get('X-Spira-Opening')==='1';
+ if(!launch)hot=0;
+ guides.hidden=!launch;
+ guides.style.setProperty('--a',(topEdge+shift)*100/1240+'%');
+ guides.style.setProperty('--z',(bottomEdge+shift)*100/1240+'%');
+ if(opening&&id===latest&&!document.hidden){
+  timer=setTimeout(()=>show(0),Math.max(0,32-performance.now()+at));
+ }else if(launch&&id===latest&&playing&&!document.hidden){
+  timer=setTimeout(()=>hover(hot,true),Math.max(0,(shot<0?16:32)-performance.now()+at));
+ }
+ if(command[0]===5&&launch)return;
  if(command[0]===1)scene=command[1]===10?5:command[1]>6?2:command[1];
  const detail=Number(r.headers.get('X-Spira-Profile'));
  const book=Number(r.headers.get('X-Spira-Fiends'));
@@ -261,10 +336,11 @@ async function render(command,id){
  }
  const region=r.headers.get('X-Spira-Chart');
  chart=region?region.split(',').map(Number):null;
- home.disabled=r.headers.get('X-Launcher')==='1';
+ home.disabled=launch||opening;
  statusLine.className='';
  statusLine.textContent=chart?'Use + to zoom, then drag the map. Fit restores the full view.':
-  home.disabled?'Browse a guide here, or select a game scene to simulate launch.':
+  opening?'Opening the selected game…':
+  launch?'Both games preview automatically with local video. Choose a guide or select a game scene to open Home.':
   !scene?'Browsing guides. Select a game scene to follow it automatically.':
   book&&(scene===2||scene===3)?'Choose an area or change the goal to 1, 5 or 10 of each fiend.':
   book?'Switch between the roster and tournament entries.':
@@ -275,6 +351,8 @@ async function render(command,id){
 }
 function show(...command){
  finish();
+ clearTimeout(timer);
+ if(command[0]===1){hot=0;command[2]=Number(speed.value==='0')}
  const id=++latest;
  queue=queue.then(()=>render(command,id)).catch(()=>{
   statusLine.className='error';statusLine.textContent='Preview disconnected. Restart and reload.';
@@ -320,6 +398,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Moving', str(moving))
         self.send_header('X-Launcher', str(getattr(self, 'launcher', 1)))
+        self.send_header('X-Spira-Opening', str(getattr(self, 'opening', 0)))
+        if hasattr(self, 'launch'):
+            self.send_header('X-Spira-Launch', ','.join(map(str, self.launch)))
         self.send_header('X-Spira-Profile', str(getattr(self, 'profile', -1)))
         self.send_header('X-Spira-Fiends', str(getattr(self, 'fiends', 0)))
         if getattr(self, 'motion', None):
@@ -348,6 +429,10 @@ class Handler(BaseHTTPRequestHandler):
                 data, moving = preview.frame(command, pack=True)
                 self.motion = preview.motion
                 self.launcher = preview.bind('spira.launcher')
+                self.opening = int(bool(preview.bind('spira.opening')))
+                self.launch = (preview.lib.launch_shift(), preview.lib.launching(),
+                               preview.lib.launch_motion(), preview.lib.launch_edge(0),
+                               preview.lib.launch_edge(1079), preview.lib.launch_shot())
                 self.profile = preview.lib.profile_panel()
                 self.fiends = preview.bind('spira.fiends')
                 if preview.bind('spira.picture'):
@@ -356,18 +441,26 @@ class Handler(BaseHTTPRequestHandler):
                     del self.chart
         except ValueError:
             return self.send_error(400)
-        self.send(data, 'image/png', moving)
+        self.send(data, 'image/jpeg' if data.startswith(b'\xff\xd8') else 'image/png', moving)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--peanuts', type=Path, default=ROOT.parent/'peanuts-native')
     parser.add_argument('--port', type=int, default=8250)
+    parser.add_argument('--romfs', type=Path, help='optional local game data directory')
+    parser.add_argument('--aoc', type=Path, help='optional local add-on data directory')
     opts = parser.parse_args()
     peanuts = opts.peanuts.resolve()
+    roots = [p.resolve() if p else None for p in (opts.romfs, opts.aoc)]
     os.chdir(ROOT)
     with tempfile.TemporaryDirectory(prefix='spira-preview-') as tmp:
         preview = Preview(build(Path(tmp), peanuts))
+    if any(roots):
+        from tools.preview_media import mount
+        if not mount(preview, *roots):
+            print('PyAV unavailable. Using still illustrations.')
+        HTML = HTML.replace('Default artwork','Local artwork when available')
     with ThreadingHTTPServer(('127.0.0.1', opts.port), Handler) as server:
         server.preview = preview
         print(f'Preview ready at http://127.0.0.1:{server.server_port}/', flush=True)

@@ -13,6 +13,27 @@ std::unique_ptr<State> state;
 static decltype(EdenDsmodHostApi::read_romfs) source=nullptr;
 std::map<std::string,int64_t> bindings,flags;
 std::vector<uint8_t> pixels;
+bool prefer_still=false;
+// A host may supply an in-process desktop decoder. Its only inputs are the
+// exact same video packets the Android decoder receives, never a movie URL.
+using Decode=int(*)(int,const uint8_t*,unsigned,int,int,uint8_t*);
+Decode video=nullptr;
+struct DesktopDecoder final: icons::Decoder {
+    size_t cursor=0;
+    bool frame(icons::Clip& clip,int frame,icons::Photo& out) override{
+        const int target=clip.target(frame);
+        if(!video)return false;
+        if(!cursor&&!video(channel,clip.headers.data(),unsigned(clip.headers.size()),-1,target,nullptr))return false;
+        out.resize(1280,720);
+        while(cursor<clip.packets.size()){
+            const auto& p=clip.packets[cursor++];
+            int r=video(channel,clip.payload.data()+p.offset,p.size,p.pts,target,
+                        reinterpret_cast<uint8_t*>(out.pixels.data()));
+            if(r)return r==1;
+        }
+        return false;
+    }
+};
 
 void sample_scene(Journal& j, int scene) {
     if(!scene)return;
@@ -133,9 +154,27 @@ void sample_scene(Journal& j, int scene) {
 }
 
 extern "C" {
+void set_decoder(Decode callback){
+    video=callback;
+    icons::Movie::factory=[]()->std::unique_ptr<icons::Decoder>{
+        return std::make_unique<DesktopDecoder>();
+    };
+}
+void highlight(int focus,int reduced){
+    flags["@flag:spira.pad"]=focus;
+    prefer_still=bool(reduced);
+}
+int launch_shift(){return state->displayed_shift.load();}
+int launch_edge(int y){return Launch::edge(y);}
+int launching(){return state->now.launcher()&&state->now.launch.playing;}
+int launch_motion(){return state->now.reduced_motion?0:1;}
+int launch_shot(){return int(state->now.launch.shot);}
+int launch_take(int side){return state->art.clip(side==2);}
+int launch_movie(){return state->art.playback()==icons::Playback::Showing;}
 void set_source(decltype(EdenDsmodHostApi::read_romfs) read){source=read;}
 int group_size(int game,int group){return tracker::group(game,group).size;}
 void scene(int id){
+    flags["@flag:spira.pad"]=0;
     // Launching from a guide goes through the same program detection path
     // as the device. A fresh sample session keeps repeated demos deterministic.
     if(!state||!id||state->now.program!=Game::Unknown)state=std::make_unique<State>();
@@ -185,7 +224,7 @@ const uint8_t* render(double zoom,double x,double y,int phase){
     state->visits.restore(h,state->now.charts);
     state->restore_goals(h);
     state->read_flags(h,true);
-    state->now.reduced_motion=h.get_i64(nullptr,"@flag:spira.reduce_motion",0)>0;
+    state->now.reduced_motion=prefer_still||h.get_i64(nullptr,"@flag:spira.reduce_motion",0)>0;
     state->camera={zoom,x,y};
     const auto last=state->sequence;
     const auto clock=phase<0?State::Clock::now():

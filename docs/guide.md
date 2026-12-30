@@ -4,7 +4,18 @@
 
 ## Using the lower screen
 
-At the collection menu, tap either guide to browse. Switch guides in the top right. Once you launch a game on the upper screen, Spira opens its Home and follows that game until you return to the collection.
+At the collection menu, X and X-2 preview automatically. Hold a panel to bring it forward or tap it to browse a guide. Switch guides in the top right. Launch a game on the upper screen and Spira opens its Home as soon as it detects the game loading. Moving the upper menu cursor alone leaves both previews running.
+
+### Using a controller
+
+1. Press **Minus (−) + ZR** together, then release both. On the AYN Thor, try **Select + R2**. If your controls are remapped, use the buttons assigned to Minus and ZR in your host.
+2. A gold line marks the selected title. Right or Down moves to the next choice. Left or Up moves back. The left stick works too. Both previews keep playing as you change focus.
+3. Press **A** to open the highlighted guide or use a control. Inside a guide, a gold frame moves between the six tabs and then the controls on the page. The order wraps around.
+4. Press **B** or **− + ZR** again to give the controller back to the game. This leaves the current guide open. Start the game on the upper screen.
+
+While Spira has the controller, the game keeps running. Use touch for gestures such as dragging or pinching the map and for precise selections within a diagram.
+
+### Pages
 
 | Page | What to try |
 | --- | --- |
@@ -17,7 +28,7 @@ At the collection menu, tap either guide to browse. Switch guides in the top rig
 
 When battle starts on Home, Spira switches to Party. X shows HP and MP side by side. X-2 keeps its field layout. Red and green numbers show losses and gains for about 2.5 seconds. Tap **Home** to inspect the fight.
 
-Tap **Transitions** on Home or the launch menu to toggle the brief light along a selected tab in both games.
+Set **Transitions** to **Off** on Home to stop the [launch screen](1.3.0.md) from playing video and to disable the tab highlight animation. The setting applies to both games.
 
 ## Pinning a goal
 
