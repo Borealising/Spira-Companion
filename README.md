@@ -2,7 +2,7 @@
 
 Play **Final Fantasy X / X-2 HD Remaster** on the top screen and use touch or a controller to explore maps, party stats, gear and dialogue below.
 
-**[Download Spira 1.3.0](https://github.com/Borealising/Spira-Companion/releases/download/v1.3.0/0100BC300CB48000-Spira-1.3.0.dsmod.zip)** · [Release notes](https://github.com/Borealising/Spira-Companion/releases/tag/v1.3.0) · [Install](#build-and-install) · [Player guide](docs/guide.md) · [Changelog](CHANGELOG.md)
+**[Download Spira 1.3.0](https://github.com/Borealising/Spira-Companion/releases/download/v1.3.0/0100BC300CB48000-Spira-1.3.0.dsmod.zip)** · [Release notes](https://github.com/Borealising/Spira-Companion/releases/tag/v1.3.0) · [Install](#build-and-install) · [Player guide](docs/guide.md) · [Roadmap](#release-roadmap) · [Changelog](CHANGELOG.md)
 
 Both games preview side by side while the collection menu is open. Start X or X-2 on the upper screen and watch its panel expand into Home below. To browse before you play, tap either guide.
 
@@ -73,11 +73,28 @@ For a still launch screen, set **Transitions** to **Off** on Home. If Spira keep
 - **X-2** — Review dresspheres, Creature Creator recruits, trap pods and Fiend Arena cups.
 - **Both games** — Pin a goal, find routes between visited rooms, compare gear, bookmark subtitles and review your last five battles.
 
-Spira on Android is read-only. It keeps checks, pins and visited rooms on your device. Dialogue and battle reports last only for the session. Spira uses artwork from your copy when available. The download contains no game files.
+Spira 1.3.0 on Android is read-only. It keeps checks, pins and visited rooms on your device. Dialogue and battle reports last only for the session. Spira uses artwork from your copy when available. The download contains no game files.
+
+## Release roadmap
+
+[1.3.0](https://github.com/Borealising/Spira-Companion/releases/tag/v1.3.0) brought both games to the launch screen. **1.4.0 is in development.** The milestones below describe planned work. Their scope may change as we test on both hosts.
+
+| Version | Focus | What you'll be able to try |
+| --- | --- | --- |
+| 1.3.1 | Maintenance | Launcher performance, stability fixes and community feedback as needed. |
+| **1.4.0** | **Inventory, equipment and controller navigation** | Choose a recovery item and an ally, change weapons or armor in X, and manage both accessory slots in X-2. Navigate the lower screen with a controller. |
+| 1.5.0 | Battle commands | Choose an ability and a target, check costs and see the result alongside enemy information. |
+| 1.6.0 | Character progression | Plan Sphere Grid routes in X. Track dressphere mastery and Garment Grid paths in X-2. |
+| 1.7.0 | Collections and completion | Expand the Monster Arena and Creature Creator trackers with unlocks, tournament progress and spoiler-aware goals. |
+| 2.0.0 | Dual-screen gameplay | Carry character and target selections across exploration, equipment and combat, with consistent touch and controller support. |
+
+For 1.4.0, the first test is using a Potion on a wounded ally and seeing both the HP gain and the lower stack count. The game handles the action. Spira should report only changes it can verify. Browsing stays available with game controls off.
+
+Follow [input handling](https://github.com/Borealising/Spira-Companion/issues/1), [items](https://github.com/Borealising/Spira-Companion/issues/3), [equipment](https://github.com/Borealising/Spira-Companion/issues/4), [battle commands](https://github.com/Borealising/Spira-Companion/issues/2) and [controller handoffs](https://github.com/Borealising/Spira-Companion/issues/5).
 
 ## Project notes
 
-Battle, item and equipment controls remain [future work](https://github.com/Borealising/Spira-Companion/milestone/1). The [Eden Duo catalog](https://github.com/igawa6/eden-duo-companions#final-fantasy-x-x-2-hd-remaster) reviews releases separately.
+The [Eden Duo catalog](https://github.com/igawa6/eden-duo-companions#final-fantasy-x-x-2-hd-remaster) reviews releases separately.
 
 When reporting an issue, include the game, Spira version and what differed between screens. Leave out game files, artwork, dialogue, saves and private logs.
 
