@@ -40,5 +40,8 @@ struct Frame {
     loadout::Snapshot loadout{};
     captures::Arena arena{};
     captures::Creator creator{};
+    // A field roster can remain visible while battle actors are being
+    // allocated or freed. Browsing is still possible during that interval.
+    bool commands_blocked = false;
 };
 }  // namespace spira

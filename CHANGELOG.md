@@ -1,5 +1,13 @@
 # Changes
 
+## 1.4.0-test.1 (in development)
+
+- Open Items from HP or MP on Status. Review recovery targets and stock, including reserves, KO recovery and the last item in a stack.
+- Open a specific gear slot from Status. Compare and replace X weapons and armor or move, swap and remove X-2 accessories.
+- Navigate individual controls with the D-pad or left stick. The optional on-screen pad sends one button at a time. Spira checks game readings before reporting a result.
+- Use local item, equipment, job and button icons where available. The [desktop preview](docs/build.md#practice-without-a-handheld) has sample actions and a controller rehearsal for both games.
+- See the [scope and hardware checks](docs/1.4.0.md). The stable download remains 1.3.0.
+
 ## 1.3.0
 
 - Both games play silent previews side by side, hands-free. Each panel cycles through up to six short scenes from your local installation and fades into the next. The two panels prepare frames independently at the original video cadence. Missing video falls back to still art, and missing artwork falls back to Spira’s own scenery.

@@ -373,7 +373,10 @@ struct Mock {
         };
         host.get_i64=[](void* p,const char* k,int64_t)->int64_t {
             if(!std::strncmp(k,"@view_touch_",12))return 0;
+            if(!std::strcmp(k,"__aux_present"))return get(p).values["visible"];
+            if(!std::strcmp(k,"__mailbox_epoch"))return get(p).values["epoch"];
             assert(std::strstr(k,"@flag:spira.")==k);++get(p).read_flags;
+            if(!std::strcmp(k,"@flag:spira.pad"))return get(p).values["focus"];
             if(!std::strcmp(k,"@flag:spira.goal.2"))return get(p).saved_goal;
             if(!std::strcmp(k,"@flag:spira.atlas.2.6"))return INT64_C(1)<<(311%48);
             return !std::strcmp(k,"@flag:spira.1.1.01");
@@ -501,6 +504,76 @@ static void launch(const EdenDsmodModuleApi& api,const EdenDsmodModuleExtensions
     sample();deliver();
     assert(v["spira.members"]==1&&!v["spira.profile"]&&!v["spira.modes"]);
     assert(!tap("profile",2)&&!tap("modes",1));
+
+    // A synthetic field bag exercises the actual reader and DSMod callback
+    // order. Only an explicitly requested, freshly validated key may fire.
+    m.host.get_tick=[](void* p)->uint64_t{return ++Mock::get(p).values["tick"];};
+    v["visible"]=1;v["focus"]=3;
+    constexpr auto potion=0x40+0x3ecc;
+    m.field[potion+1]=0x20;m.field[potion+512]=3;
+    hero[0x1c]=50;
+    assert(tap("tab",3));sample();deliver();
+    assert(v["spira.gearrows"]==1&&v["spira.kit.0"]&&!v["spira.pulse"]);
+    auto step=[&](int button){
+        assert(tap("kit",button));
+        tick();
+        assert(!v["spira.pulse"]&&!v["spira.navigation"]&&!tap("kit",12));
+        if(v["focus"]==3)assert(v["spira.kit.2"]); // Back catches focus during paint.
+        deliver();
+    };
+    auto arm=[&]{
+        assert(!tap("kit",12)&&!tap("kit",1));
+        step(0);
+        assert(!tap("tab",0)&&!tap("gear_row",0)&&!tap("kit",1));
+        assert(v["spira.kit.3"]&&!v["spira.kit.4"]);
+        step(3);
+        assert(!tap("kit",12)&&v["spira.kit.1"]);
+        step(1);
+        assert(!v["spira.pulse"]&&v["spira.kit.12"]&&!v["spira.kit.1"]);
+    };
+    arm();
+    for(int button=8;button<=15;++button){
+        assert(tap("kit",button)&&!tap("kit",8));
+        m.data_reads=0;
+        api.sample(state,&m.host);tick();
+        assert(m.data_reads&&v["spira.pulse"]==button&&v["spira.held"]==button);
+        for(int j=0;j<6;++j){
+            assert(!tap("kit",button));
+            tick();assert(!v["spira.pulse"]);
+            assert(v["spira.held"]==(j==5?0:button));
+            assert(bool(v["spira.kit.12"])!=(button==12&&j==3));
+        }
+    }
+    // Neither a focus handoff nor a newly uncovered menu may revive a key.
+    assert(tap("kit",12));v["focus"]=0;
+    api.sample(state,&m.host);tick();deliver();
+    assert(!v["spira.pulse"]&&!v["spira.held"]&&v["spira.navigation"]&&!tap("kit",12));
+    arm(); // Touch only.
+    assert(tap("kit",12));v["visible"]=0;
+    api.sample(state,&m.host);tick();deliver();
+    assert(!v["spira.pulse"]&&!tap("kit",12));
+    v["visible"]=1;tick();deliver();
+    arm();
+    assert(tap("kit",12));++v["epoch"]; // Even a very short pause/resume.
+    api.sample(state,&m.host);tick();deliver();
+    assert(!v["spira.pulse"]&&v["spira.navigation"]&&!tap("kit",12));
+    arm();
+    assert(tap("kit",12));
+    m.field[0x10]=8; // Transition began, live combat actors still unreadable.
+    api.sample(state,&m.host);tick();
+    assert(!v["spira.pulse"]);deliver();
+    assert(!v["spira.kit.12"]&&!tap("kit",12)&&tap("kit",2));
+    tick();deliver();
+    m.field[0x10]=0;
+    // The forced pre-button read restarted the normal sample interval.
+    next=std::chrono::steady_clock::now()+std::chrono::milliseconds(200);
+    sample();deliver();
+    arm();
+    assert(tap("kit",12));
+    m.field[potion+512]=2;hero[0x1c]=150;
+    api.sample(state,&m.host);tick();
+    assert(!v["spira.pulse"]);deliver();
+    assert(!v["spira.kit.12"]&&!tap("kit",12)&&tap("kit",2));
     api.destroy(state);
 }
 

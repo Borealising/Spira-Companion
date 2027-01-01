@@ -2,6 +2,8 @@
 
 [Install Spira](../README.md#build-and-install) · [Goals](#pinning-a-goal) · [Captures](#tracking-captures) · [Status](#checking-an-ally) · [Dialogue](#saving-lines) · [Maps](#reading-a-map) · [Gear and battles](#inspecting-gear-and-battles) · [Spoilers](#spoiler-controls)
 
+The current stable release is 1.3.0. The sections marked **1.4.0 test** apply to the development build.
+
 ## Using the lower screen
 
 At the collection menu, X and X-2 preview automatically. Hold a panel to bring it forward or tap it to browse a guide. Switch guides in the top right. Launch a game on the upper screen and Spira opens its Home as soon as it detects the game loading. Moving the upper menu cursor alone leaves both previews running.
@@ -75,11 +77,17 @@ Tap an icon or use the arrows below the map. A fine line joins a crowded icon to
 
 On **Region**, tap a known stop or use the arrows. A gold path shows the fewest known links from your position within that region. **Next service** cycles through other known stops with save spheres, shops, inns or transport. It lists connected stops by link count first. Selecting a destination does not move the player.
 
+## Using a recovery item · 1.4.0 test
+
+Select the HP or MP area of an ally’s Status page or open **Loadout → Items**. Choose an item and **Use**, then select an eligible ally when prompted. Check the proposed target and stock. **Back** lets you revise the selection.
+
+On Android, **Controls** opens a manual pad. Follow the cursor in the upper game menu and finish the action there. Each virtual button represents one game input. **Stop** closes the pad. A result is shown only after the party and inventory reflect the selection. See [controller help](controller.md) and the [test plan](1.4.0.md).
+
 ## Inspecting gear and battles
 
 1. Open **Loadout → Equipment** and choose a portrait. Joined reserves have their own portraits. The left panel shows the selected character's two worn slots and vitals.
 2. In X select a weapon or armor slot to see compatible pieces. In X-2 select either accessory slot. The right panel identifies equipped copies separately, even when two characters wear the same accessory.
-3. Switch between **Owned** and **In bag**. Select a piece to read its effects or available slots in the lower strip. These controls only inspect gear. Equip it through the game menu.
+3. Switch between **Owned** and **In bag**. Select a piece to read its effects or available slots in the lower strip. In 1.3.0 the panel is for inspection. In the **1.4.0 test**, select a compatible piece to review the change and open the controls. You can also open a specific slot from an ally’s Status page.
 4. Tap **Compare** when another piece is available. The arrows cycle through alternatives. X shows abilities gained and lost and the change in empty slots. X-2 shows effects, wearers and counts. Tap **Gear list** to return.
 5. In **Battle report**, open **Current** or **Latest**. Tap **Older** and **Newer** to browse up to five completed fights. The panel totals observed HP and MP gains and losses for each member. Changes between samples may cancel out. A partial report marks a gap in the observations. Reports stay in memory and clear when the game session changes.
 
@@ -95,4 +103,4 @@ On **Region**, tap a known stop or use the arrows. A gold path shows the fewest 
 
 Spira checks the party about five times a second while visible. In battle it reads combat records because field stats can lag until the fight ends. The Local map can update every 80 ms. Spira stores visited rooms, but never saves coordinates, headings, people or inventory.
 
-Spira reads portraits, lettering, battle numbers and menu artwork from your mounted game. Without those files it uses its own artwork and bundled fonts. Gameplay requires no network access. Spira sends no game inputs and writes no saves or transcripts.
+Spira reads portraits, lettering, battle numbers and menu artwork from your mounted game. Without those files it uses its own artwork and bundled fonts. Gameplay requires no network access. Spira 1.3.0 sends no game inputs. The **1.4.0 test** can send individual button presses through the controller panel. Neither version writes game memory, saves or transcripts.

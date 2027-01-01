@@ -43,6 +43,9 @@ class Preview:
         _, panel = manifest(VERSION, '0'*64, groups)
         self.actions = panel['actions']
         self.widgets = panel['pages'][0]['widgets']
+        by_id = {w['id']: w for w in self.widgets if 'id' in w}
+        self.order = [by_id[k] for k in panel['pages'][0]['nav_order']]
+        self.focus = None
         self.chart = next(w['rect'] for w in self.widgets if w.get('id')=='spira-chart')
         self.reset = None
         self.interval = lib.phase_ms()
@@ -60,14 +63,59 @@ class Preview:
         self.pan = [min(span*(1-1/self.zoom), max(0, pos-delta/self.zoom))
                     for span, delta, pos in zip(self.chart[2:], (dx, dy), getattr(self, 'pan', (0, 0)))]
 
+    def visible(self, widget):
+        if 'need_bind' in widget and not self.bind(widget['need_bind']):
+            return False
+        if 'hide_bind' in widget:
+            return widget['keep_min'] <= self.bind(widget['hide_bind']) <= widget['keep_max']
+        return True
+
+    @staticmethod
+    def center(widget):
+        x, y, w, h = widget['rect']
+        return x+w//2, y+h//2
+
+    def candidates(self):
+        return [w for w in self.order if self.visible(w)]
+
+    def resolve_focus(self):
+        # Like DSMod, retain the source across redraws. If the page drops
+        # it, use the nearest visible center in nav_order, including ties.
+        if self.focus is None:
+            return
+        order = self.candidates()
+        if self.focus in order or not order:
+            return
+        x, y = self.center(self.focus)
+        def distance(w):
+            a, b = self.center(w)
+            return (x-a)**2 + (y-b)**2
+        self.focus = min(order, key=distance, default=None)
+
+    def navigate(self, key):
+        if key == 0:
+            self.focus = None
+            self.lib.pad_mode(0)
+            return
+        self.resolve_focus()
+        order = self.candidates()
+        if not order or self.bind('spira.opening'):
+            return
+        if self.focus is None:
+            # Entering focus never doubles as a tap.
+            self.focus = order[0]
+        elif key == 2:
+            self.hit(*self.center(self.focus))
+        else:
+            self.focus = order[(order.index(self.focus)+key) % len(order)]
+        self.lib.pad_mode(1)
+
     def hit(self, x, y):
         for w in reversed(self.widgets):
             left, top, width, height = w['rect']
             if 'on_tap' not in w or not (left <= x < left+width and top <= y < top+height):
                 continue
-            if 'need_bind' in w and not self.bind(w['need_bind']):
-                continue
-            if 'hide_bind' in w and not w['keep_min'] <= self.bind(w['hide_bind']) <= w['keep_max']:
+            if not self.visible(w):
                 continue
             a = self.actions[w['on_tap']]
             if a['kind'] == 'flag':
@@ -90,14 +138,20 @@ class Preview:
         addr = self.lib.render(self.zoom, *self.pan, phase)
         if not addr:
             raise RuntimeError('Missing module frame')
+        # The live host resolves controller focus on every native tick.
+        # During a modal transition only Back remains a valid target.
+        # Skipping that tick could put focus on a virtual game button.
+        self.resolve_focus()
         return addr
 
     def frame(self, command, *, pack=False):
+        if command and command[0] in (1, 2, 3, 4):
+            self.navigate(0)
         if command == [4]:
             self.lib.home()
         elif command == [0]:
             pass
-        elif (len(command) in (2, 3) and command[0] == 1 and 0 <= command[1] <= 10
+        elif (len(command) in (2, 3) and command[0] == 1 and 0 <= command[1] <= 14
               and (len(command) == 2 or command[2] in (0, 1))):
             self.camera(1)
             self.lib.highlight(0, command[2] if len(command) == 3 else 0)
@@ -110,6 +164,11 @@ class Preview:
         elif (len(command) == 3 and command[0] == 5 and command[1] in (0, 1, 2)
               and command[2] in (0, 1)):
             self.lib.highlight(*command[1:])
+        elif len(command) == 2 and command[0] == 6 and command[1] in (-1, 0, 1, 2, 3):
+            if command[1] != 3 or self.focus is None:
+                self.navigate(command[1])
+        elif command == [7, 1]:
+            self.lib.practice_result()
         else:
             raise ValueError
         # The image worker acknowledges each publication synchronously here.
@@ -121,6 +180,13 @@ class Preview:
             moving = self.bind('spira.animating')
             if moving or command[0] == 5 or self.bind('spira.opening'):
                 break
+        if self.lib.practice_cooling():
+            # Finish this one simulated press, including the neutral
+            # interval. The browser does not tick between interactions.
+            for _ in range(8):
+                if not self.lib.practice_cooling():
+                    break
+                ptr = self.render()
         # Send one lossless destination image and just the changing rows
         # from each native frame. Network and PNG latency cannot stretch
         # the effect or produce JPEG flashes across the rest of the screen.
@@ -182,6 +248,7 @@ section .row+.row{margin-top:5px}
 button,select{border:1px solid #acbfe433;font:inherit;color:var(--ink);background:#0a0f2055;
  border-radius:6px;cursor:pointer;padding:9px 6px;min-width:0}
 button{flex:1}
+section .row:last-child button:first-child{flex:1.6}
 button:hover,select:hover{background:#ffffff10}
 button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 button[aria-pressed=true]{color:var(--accent,var(--gold));border-color:currentColor;background:#ffffff0f}
@@ -193,28 +260,47 @@ p{font-size:13px;color:var(--muted);margin:12px 0 0;max-width:32ch;min-height:3e
 canvas{display:block;width:min(calc(97vw - 280px),calc(114.8dvh - 44px),1240px);height:auto;
  touch-action:none;cursor:pointer;box-shadow:0 16px 60px #01040f80;outline:1px solid #abbfe644}
 .screen{position:relative;justify-self:center}
+#focus-ring{position:absolute;pointer-events:none;box-shadow:inset 0 0 0 3px #ffde94,inset 0 0 0 4px #120c18a6}
+canvas:focus-visible{outline:2px solid #ffde94}
+.screen:has(#focus-ring:not([hidden])) canvas{outline:1px solid #abbfe644}
+#held{pointer-events:none;position:absolute;background:#ffbe5240}
+small.keys{display:block;margin-top:10px;font-size:12px}
+#lab{margin:10px 0 0}#lab button{width:100%;font-size:13px;color:var(--gold)}
+#lab output{display:block;font-size:13px;margin:0 0 6px;color:var(--ink)}
+#lab output:empty{display:none}
 #guides{position:absolute;inset:0;--a:50%;--z:50%}
 #guides button{position:absolute;inset:0;width:100%;height:100%;border:0;background:none;
  outline:0;touch-action:manipulation;border-radius:0;box-shadow:none;padding:0}
 #guides button:first-child{clip-path:polygon(0 0,var(--a) 0,var(--z) 100%,0 100%)}
 #guides button:nth-child(2){clip-path:polygon(var(--a) 0,100% 0,100% 100%,var(--z) 100%)}
 #guides button:focus-visible{box-shadow:inset 0 0 0 3px var(--gold)}
-@media (max-height:635px) and (min-width:761px){
- header{margin:0 0 10px}h1{font-size:32px}button{padding:6px}section,label{margin:10px 0}label{padding-top:9px}
- h2,h3,p{margin:5px 0}}
+@media (max-height:835px) and (min-width:761px){
+ header{margin-bottom:12px}h1{font-size:36px}button{padding:7px 5px}
+ section,label{margin:11px 0}label{padding-top:8px}h2,h3,p{margin:5px 0}small.keys{margin-top:6px}
+ #lab{margin-top:6px}}
+@media (max-height:719px) and (min-width:761px){
+ main{padding:8px 12px}header{margin-bottom:8px}h1{font-size:29px}
+ h2,small.keys{display:none}section,label{margin:7px 0}button,select{padding:5px}
+ #lab output{font-size:12px;margin-bottom:2px}#lab button{font-size:12px}
+ p{font-size:12px;min-height:0;max-width:none}}
 @media(max-width:760px){
  main{grid-template-columns:min-content;gap:12px;padding:10px}
  aside{display:grid;grid-template-columns:1fr 1fr;gap:9px}
  header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;margin:0}
- h1{font-size:30px}small{font-size:11px;text-align:right}h2,p{display:none}
+ small.keys{display:none}h1{font-size:30px}small{font-size:11px;text-align:right}h2,p{display:none}
  aside>.row{grid-column:1/-1;grid-row:2}
  section{margin:0;grid-row:3;grid-column:2}
  section:first-of-type{grid-column:1;grid-row:3/5}
  section .row+.row{margin-top:9px}
  h3{font-size:12px;margin-bottom:4px}button,select{font-size:12px;padding:8px 2px}
  label{grid-row:4;grid-column:2;font-size:12px;margin:0;padding:0;border:0;justify-content:space-between;gap:5px}
- .row{gap:3px}canvas{width:min(95vw, max(95dvh,340px));justify-self:center}
- aside:has(.error) p{display:block;grid-column:1/-1}}
+ .row{gap:3px}canvas{width:min(calc(100vw - 20px), max(calc(114.8dvh - 402px),310px));justify-self:center}
+ aside:has(.error) p{display:block;grid-column:1/-1}
+ #lab{grid-column:1/-1;margin:0}#lab output{text-align:center}
+ section .row:last-child button{line-height:1.25}}
+@media(max-width:425px){
+ aside{gap:6px}h1{font-size:26px}section .row:last-child button{min-height:46px}
+ .row{flex-wrap:wrap}label{gap:1px}select{padding-left:0;padding-right:0;max-width:60%}}
 </style>
 <main>
 <aside>
@@ -224,16 +310,21 @@ canvas{display:block;width:min(calc(97vw - 280px),calc(114.8dvh - 44px),1240px);
 <section><h3>Final Fantasy X</h3>
 <div class="row"><button data-id="1">Title</button><button data-id="2">Field</button><button data-id="3">Battle</button></div>
 <div class="row"><button data-id="7">Growth</button><button data-id="8">Modes</button></div>
-<div class="row"><button data-id="9">Monster Arena</button></div></section>
+<div class="row"><button data-id="9">Monster Arena</button><button data-id="11">Loadout</button></div></section>
 <section><h3>Final Fantasy X-2</h3>
 <div class="row"><button data-id="4">Title</button><button data-id="5">Field</button><button data-id="6">Battle</button></div>
-<div class="row"><button data-id="10">Creature Creator</button></div></section>
+<div class="row"><button data-id="10">Creature Creator</button><button data-id="12">Loadout</button></div></section>
 <label>Motion<select id="speed" aria-label="Preview motion"><option value="1">Real time</option>
 <option value="4">Slow ×4</option><option value="0">Still</option></select></label>
 <p role="status">Preparing the lower screen…</p>
+<div id="lab" hidden><output aria-live="polite"></output><button id="rehearse">Try the controller panel</button>
+<button id="outcome" hidden>Simulate game result</button></div>
+<small class="keys">Arrow keys to move · Enter to choose<br>Esc to release focus</small>
 </aside>
 <div class="screen">
-<canvas width="1240" height="1080" aria-label="Interactive lower screen"></canvas>
+<canvas width="1240" height="1080" tabindex="-1" aria-label="Interactive lower screen" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Enter Escape"></canvas>
+<div id="held" hidden></div>
+<div id="focus-ring" hidden></div>
 <div id="guides" role="group" aria-label="Game guides" hidden>
 <button aria-label="Open Final Fantasy X guide"></button>
 <button aria-label="Open Final Fantasy X-2 guide"></button>
@@ -244,7 +335,9 @@ canvas{display:block;width:min(calc(97vw - 280px),calc(114.8dvh - 44px),1240px);
 const panel=document.querySelector('canvas'),ctx=panel.getContext('2d');
 const statusLine=document.querySelector('[role=status]'),speed=document.querySelector('#speed');
 const scenes=document.querySelectorAll('[data-id]'),home=document.querySelector('#home');
-const samples=['launch','x-title','x-field','x-battle','x2-title','x2-field','x2-battle','x-growth','x-modes','x-arena','x2-creatures'];
+const lab=document.querySelector('#lab'),trace=lab.querySelector('output');
+const rehearse=lab.querySelector('#rehearse'),outcome=lab.querySelector('#outcome');
+const samples=['launch','x-title','x-field','x-battle','x2-title','x2-field','x2-battle','x-growth','x-modes','x-arena','x2-creatures','x-loadout','x2-loadout','x-pad','x2-pad'];
 let down=null,chart=null,queue=Promise.resolve(),finish=()=>{},scene=0,latest=0;
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const guides=document.querySelector('#guides'),[x,x2]=guides.children;
@@ -256,6 +349,78 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();(e.key==='ArrowLeft'?x:x2).focus();
  }
 });
+const ring=document.querySelector('#focus-ring'),heldFrame=document.querySelector('#held');
+let previousPress=0,release=0;
+function outline(node,box){
+ const [x,y,w,h]=box.split(',').map(Number);
+ Object.assign(node.style,{left:x*100/1240+'%',top:y*100/1080+'%',width:w*100/1240+'%',height:h*100/1080+'%'});
+}
+let focused=false,padFrame=0,lastButtons=0,lastMove=0,entering=false,nextRepeat=0,queued=0;
+const activePanel=()=>guides.hidden&&!opening&&!document.hidden;
+function step(key){
+ if(!activePanel())return;
+ if(key&&document.activeElement!==panel){
+  entering=true;
+  panel.focus({preventScroll:true});
+  entering=false;
+ }
+ show(6,key);
+}
+panel.onblur=e=>{if(focused&&activePanel()&&e.relatedTarget!==outcome)show(6,0)};
+panel.onfocus=()=>{if(!entering&&!focused&&activePanel()&&panel.matches(':focus-visible'))show(6,3)};
+document.addEventListener('keydown',e=>{
+ if(!activePanel()||e.defaultPrevented||e.altKey||e.metaKey||e.ctrlKey)return;
+ const action={ArrowLeft:-1,ArrowUp:-1,ArrowDown:1,ArrowRight:1,Enter:2,' ':2,Escape:0}[e.key];
+ if(action===undefined||e.target===speed||e.target.isContentEditable)return;
+ if(e.target!==panel&&e.target!==document.body&&Math.abs(action)!==1)return;
+ e.preventDefault();
+ if(e.repeat&&Math.abs(action)!==1)return;
+ if(e.repeat&&(queued>0||performance.now()-lastMove<140))return;
+ lastMove=performance.now();
+ step(action);
+});
+// Browsers expose the standard pad by physical position. Accept is east
+// and Back is south, matching Switch labels. Never synthesize held A/B.
+function readPad(now){
+ padFrame=0;
+ if(!navigator.getGamepads||document.hidden)return;
+ let pad;
+ try{pad=Array.from(navigator.getGamepads()).find(p=>p&&p.mapping==='standard')}
+ catch{return}
+ if(!pad)return;
+ padFrame=requestAnimationFrame(readPad);
+ const held=i=>pad.buttons[i]?.pressed;
+ const left=held(14)||held(12)||pad.axes[0]<-.6||pad.axes[1]<-.6;
+ const right=held(15)||held(13)||pad.axes[0]>.6||pad.axes[1]>.6;
+ const mask=Number(!!left)+2*Number(!!right)+4*Number(!!held(1))+8*Number(!!held(0))+
+   16*Number(!!(held(8)&&held(7)));
+ const edge=mask&~lastButtons;
+ lastButtons=mask;
+ if(!document.hasFocus()||opening){nextRepeat=0;return}
+ if(!(mask&3)||left===right)nextRepeat=0;
+ if(!guides.hidden){
+  if(edge&8){document.activeElement.blur();hover(0)}
+  else if(edge&3)(left?x:x2).focus();
+  else if(edge&4&&guides.contains(document.activeElement))document.activeElement.click();
+  else if(edge&16)(hot===2?x2:x).focus();
+  return;
+ }
+ if(edge&8)step(0);
+ else if(edge&16)step(focused?0:3);
+ else if((edge&4)&&focused)step(2);
+ else if((edge&3)&&left!==right){
+  step(left?-1:1);
+  nextRepeat=now+380;
+ }else if(nextRepeat&&now>=nextRepeat&&!queued&&focused&&!(mask&28)){
+  step(left?-1:1);
+  nextRepeat=now+135;
+ }
+}
+function watchPad(){if(!padFrame)padFrame=requestAnimationFrame(readPad)}
+window.addEventListener('gamepadconnected',watchPad);
+window.addEventListener('gamepaddisconnected',()=>{lastButtons=nextRepeat=0;if(focused)step(0)});
+document.addEventListener('visibilitychange',watchPad);
+watchPad();
 if(reduce.matches)speed.value='0';
 function hover(side,force=false){
  if(guides.hidden||(!force&&hot===side))return;
@@ -310,6 +475,11 @@ async function render(command,id){
  const at=performance.now();
  const r=await fetch('/frame',{method:'POST',headers:{'X-Spira':'preview'},body:command.join(',')});
  if(!r.ok)throw Error('Renderer unavailable');
+ if(r.status===204){
+  const rect=r.headers.get('X-Spira-Focus');
+  if(rect){focused=true;ring.hidden=false;outline(ring,rect)}
+  return;
+ }
  const img=await createImageBitmap(await r.blob());
  if(command[0]===5&&id!==latest){img.close();return}
  paint(img,id===latest?r.headers.get('X-Spira-Motion'):null);
@@ -318,6 +488,11 @@ async function render(command,id){
  opening=r.headers.get('X-Spira-Opening')==='1';
  if(!launch)hot=0;
  guides.hidden=!launch;
+ panel.tabIndex=launch||opening?-1:0;
+ const focus=r.headers.get('X-Spira-Focus');
+ focused=!!focus&&!launch&&!opening;
+ ring.hidden=!focused;
+ if(focused)outline(ring,focus);
  guides.style.setProperty('--a',(topEdge+shift)*100/1240+'%');
  guides.style.setProperty('--z',(bottomEdge+shift)*100/1240+'%');
  if(opening&&id===latest&&!document.hidden){
@@ -326,12 +501,35 @@ async function render(command,id){
   timer=setTimeout(()=>hover(hot,true),Math.max(0,(shot<0?16:32)-performance.now()+at));
  }
  if(command[0]===5&&launch)return;
- if(command[0]===1)scene=command[1]===10?5:command[1]>6?2:command[1];
+ if(command[0]===1)scene=[10,12,14].includes(command[1])?5:command[1]>6?2:command[1];
+ const practice=Number(r.headers.get('X-Spira-Practice'));
+ const [count,last]=r.headers.get('X-Spira-Pad').split(',').map(Number);
+ const labMode=count>=0;
+ const box=r.headers.get('X-Spira-Pressed');
+ if(!box)heldFrame.hidden=true;
+ else if(count!==previousPress){
+  outline(heldFrame,box);
+  heldFrame.hidden=false;
+  clearTimeout(release);
+  release=setTimeout(()=>heldFrame.hidden=true,100);
+ }
+ previousPress=count;
+ const field=practice>=0&&(scene===2||scene===5);
+ lab.hidden=!field;
+ outcome.hidden=!labMode||practice!==6;
+ outcome.disabled=!count;
+ rehearse.hidden=!outcome.hidden;
+ rehearse.textContent=labMode?'Return to item practice':'Try the controller panel';
+ rehearse.onclick=()=>show(1,(labMode?11:13)+(scene===5?1:0));
+ const names=['Up','Down','Left','Right','A','B','X','Y'];
+ trace.textContent=outcome.hidden?'':last?'Sample press '+count+' · '+names[last-8]:'Press a button to record a sample input.';
  const detail=Number(r.headers.get('X-Spira-Profile'));
  const book=Number(r.headers.get('X-Spira-Fiends'));
- const selected=book&&scene===2?9:book&&scene===5?10:scene===2&&detail>0?6+detail:scene;
+ const chosen=field?(scene===2?11:12):0;
+ const selected=chosen||(book&&scene===2?9:book&&scene===5?10:scene===2&&detail>0?6+detail:scene);
  if(id===latest){
-  if(location.hash!=='#'+samples[selected])history.replaceState(null,'','#'+samples[selected]);
+  const hash='#'+samples[field&&labMode?chosen+2:selected];
+  if(location.hash!==hash)history.replaceState(null,'',hash);
   scenes.forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.id)===selected));
  }
  const region=r.headers.get('X-Spira-Chart');
@@ -342,6 +540,10 @@ async function render(command,id){
   opening?'Opening the selected game…':
   launch?'Both games preview automatically with local video. Choose a guide or select a game scene to open Home.':
   !scene?'Browsing guides. Select a game scene to follow it automatically.':
+  practice>=0&&scene%3===0?'Field items and equipment controls are unavailable during battle.':
+  field&&labMode&&practice===6?'Each tap records one input. Simulate the result separately to test verification.':
+  field&&labMode?'Controller rehearsal. Review an action and open Controls. No game is connected.':
+  practice>=0&&scene%3===2?'Try a Potion or switch gear. Changes affect this sample only. Select Loadout in the sidebar to reset.':
   book&&(scene===2||scene===3)?'Choose an area or change the goal to 1, 5 or 10 of each fiend.':
   book?'Switch between the roster and tournament entries.':
   detail>=0?'Use the top arrows to compare allies. Tap Party to see the formation.':
@@ -354,12 +556,14 @@ function show(...command){
  clearTimeout(timer);
  if(command[0]===1){hot=0;command[2]=Number(speed.value==='0')}
  const id=++latest;
+ ++queued;
  queue=queue.then(()=>render(command,id)).catch(()=>{
   statusLine.className='error';statusLine.textContent='Preview disconnected. Restart and reload.';
- });
+ }).finally(()=>{--queued});
 }
 scenes.forEach(b=>b.onclick=()=>show(1,Number(b.dataset.id)));
 home.onclick=()=>show(4);
+outcome.onclick=()=>show(7,1);
 function point(e){
  const r=panel.getBoundingClientRect();
  return [Math.floor((e.clientX-r.left)*panel.width/r.width),Math.floor((e.clientY-r.top)*panel.height/r.height)];
@@ -403,6 +607,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('X-Spira-Launch', ','.join(map(str, self.launch)))
         self.send_header('X-Spira-Profile', str(getattr(self, 'profile', -1)))
         self.send_header('X-Spira-Fiends', str(getattr(self, 'fiends', 0)))
+        if self.path == '/frame':
+            self.send_header('X-Spira-Practice', str(self.practice))
+            self.send_header('X-Spira-Pad', self.pad)
+            if self.pressed:
+                self.send_header('X-Spira-Pressed', ','.join(map(str, self.pressed)))
+            if self.focus:
+                self.send_header('X-Spira-Focus', ','.join(map(str, self.focus['rect'])))
         if getattr(self, 'motion', None):
             self.send_header('X-Spira-Motion', ','.join(map(str, self.motion)))
         if hasattr(self, 'chart'):
@@ -426,6 +637,18 @@ class Handler(BaseHTTPRequestHandler):
             command = list(map(int, self.rfile.read(n).split(b',')))
             with self.lock:
                 preview = self.server.preview
+                # Once the controller legend is on screen a simple step
+                # moves the host focus frame. No new 1240x1080 image is
+                # needed until the next action or input mode change.
+                if (command in ([6, 1], [6, -1]) and preview.focus
+                        and preview.visible(preview.focus)
+                        and not preview.bind('spira.opening') and not preview.bind('spira.launcher')):
+                    preview.navigate(command[1])
+                    self.send_response(204)
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('X-Spira-Focus', ','.join(map(str, preview.focus['rect'])))
+                    self.end_headers()
+                    return
                 data, moving = preview.frame(command, pack=True)
                 self.motion = preview.motion
                 self.launcher = preview.bind('spira.launcher')
@@ -434,6 +657,14 @@ class Handler(BaseHTTPRequestHandler):
                                preview.lib.launch_motion(), preview.lib.launch_edge(0),
                                preview.lib.launch_edge(1079), preview.lib.launch_shot())
                 self.profile = preview.lib.profile_panel()
+                self.practice = preview.lib.practice_panel()
+                last = preview.lib.practice_press()
+                self.pad = f'{preview.lib.practice_count()},{last}'
+                self.pressed = None
+                if last and preview.bind(f'spira.kit.{last}'):
+                    self.pressed = next((w['rect'] for w in preview.widgets
+                                         if w.get('hide_bind') == 'spira.held' and w['keep_min'] == last), None)
+                self.focus = preview.focus if preview.focus and preview.visible(preview.focus) else None
                 self.fiends = preview.bind('spira.fiends')
                 if preview.bind('spira.picture'):
                     self.chart = preview.chart

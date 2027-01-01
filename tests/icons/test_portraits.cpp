@@ -48,6 +48,15 @@ void check(Fixture& f, const char* actor) {
 }  // namespace
 
 int main() {
+    using spira::icons::equipment_sprite;
+    using spira::icons::job_sprite;
+    assert(equipment_sprite("Tidus", false) == 1 && equipment_sprite("Tidus", true) == 2);
+    assert(equipment_sprite("Rikku", false) == 13 && equipment_sprite("Rikku", true) == 14);
+    assert(!equipment_sprite(nullptr, false) && !equipment_sprite("Paine", true));
+    assert(job_sprite("Gunner") == 1 && job_sprite("Songstress") == 8);
+    assert(job_sprite("Machina Maw") == 16 && job_sprite("Full Throttle") == 17);
+    assert(job_sprite("Psychic") == 18 && job_sprite("Festivalist") == 19);
+    assert(!job_sprite(nullptr) && !job_sprite("KO") && !job_sprite("Unknown"));
     Fixture x(false, "ffx_data/gamedata/ps3data/menu/cloudsavetex/nvn/face01.dds.phyre",
               2704, 256, 256);
     check(x, "Tidus");
@@ -105,6 +114,7 @@ int main() {
     assert(art.draw(&m.host, true, "Yuna", pixels.data(), 32, 32, 16, 16, 14, "Gun Mage"));
     const auto n = m.requests;
     assert(!art.draw(&m.host, true, "Yuna", pixels.data(), 32, 32, 16, 16, 14, "Unknown"));
+    assert(!art.draw(&m.host, true, "Yuna", pixels.data(), 32, 32, 16, 16, 14, "Machina Maw"));
     Portraits fresh;
     assert(!fresh.draw(&m.host, true, "Yuna", pixels.data(), 32, 32, 16, 16, 14, "KO"));
     assert(m.requests == n);

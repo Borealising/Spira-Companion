@@ -8,6 +8,7 @@ enum class Format {
     RGBA8,
     BC1,
     BC3,
+    BGRA8,
 };
 
 // A validated view of a single mip level. A zero tile height means linear

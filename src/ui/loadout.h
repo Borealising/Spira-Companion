@@ -1,8 +1,13 @@
 #pragma once
 #include "report.h"
+#include "loadout/request.h"
+#include <memory>
 
 namespace spira::ui {
 struct Journal;
+struct Canvas;
+struct Palette;
+void item_symbol(Canvas&,const Palette&,int x,int y,const loadout::Item&);
 
 // The same boxes drive the menu and its widget-relative taps. The roster
 // includes joined reserves, even if neither slot currently holds a piece.
@@ -49,7 +54,8 @@ struct AbilityPair {
     AbilityPair(const loadout::Gear* equipped,const loadout::Gear& candidate);
 };
 
-// This is a local cursor. No inventory action changes a party member or save.
+// Commands are ephemeral. A new game sample must verify an action before
+// the UI can show a result, including in the interactive desktop preview.
 struct Loadout {
     int section=0; // 0 items, 1 equipment, 2 battle report
     int selection[2]{0,-1}; // Inventory indices, before equipment filters.
@@ -58,6 +64,38 @@ struct Loadout {
     int report_page=0;
     int report_age=0; // Zero is the latest completed fight.
     bool latest=false;
+
+    enum class Stage : uint8_t { Browse, Target, Review, Ready, Sending, Wait, Guide, Done };
+    enum class Notice : uint8_t { None, Changed, TimedOut, Rejected, Applied };
+    Stage stage=Stage::Browse;
+    Notice notice=Notice::None;
+    bool practice=false,controls=false,rehearsal=false;
+    int allies=0,preferred=-1; // Optional ally from the Status shortcut.
+    loadout::Request request{};
+    std::shared_ptr<const Frame> source;
+    int64_t started=-1,partial=-1;
+    bool paused=false,armed=false;
+    uint32_t hp_gain=0,mp_gain=0,revived=0;
+    bool modal() const {return stage!=Stage::Browse;}
+    bool manual() const {return stage==Stage::Guide&&!paused;}
+    bool buttons_open() const {return manual()&&armed&&controls&&!practice;}
+    bool pending() const {return stage==Stage::Wait||stage==Stage::Guide;}
+    void cancel();
+    void reject();
+    void finish(bool dispatched);
+    bool expire(int64_t now_ms);
+    bool take_request(const Journal&,loadout::Request&);
+    void observe_command(const Frame& before,const Frame& next,bool gap);
+    loadout::Request choice(const Journal&) const;
+    const char* reason(const Journal&) const;
+    const char* help() const;
+    static Outfit::Box control(int i);
+    unsigned available(const Journal&) const;
+    template<class Visit> void targets(const Journal& j,Visit visit) const {
+        const unsigned mask=available(j);
+        for(int i=0;i<16;++i)if(mask&(1u<<i))visit(i,control(i));
+    }
+    bool kit(const Journal&,int button);
 
     Outfit outfit(const Journal&) const;
     bool pick(const Journal&,int64_t payload);

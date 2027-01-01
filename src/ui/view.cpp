@@ -113,6 +113,8 @@ const Canvas& View::paint(const Journal& j,const Host* host) {
     else if(j.collecting())fiends(j,host);
     else if(j.group()==-1)groups(j,host);else list(j,host);
     tabs(j,host);
+    if(j.tab==Tab::Loadout&&j.loadout.modal())
+        c.fill(0,j.x2?965:976,W,j.x2?115:78,ink,121);
     if(j.launch.opening&&!departing.empty()){
         int mix=Launch::ease(j.launch.opening-Launch::expand_ms,Launch::dissolve_ms);
         for(size_t i=0;i<c.pixels.size();++i)
@@ -127,6 +129,9 @@ const char* help(const Journal& j) {
     if(j.tab==Tab::Home)return j.active()?"Select an ally or open a field record.":"Select a record to browse your journey.";
     if(j.tab==Tab::Party){
         if(!j.active())return "Open the journal or load a saved game.";
+        if(j.status_items())return j.status_gear()?"Select HP or MP for items, or a gear slot to compare.":
+                                                   "Select HP or MP to open your inventory.";
+        if(j.status_gear())return "Select a gear slot to compare equipment.";
         if(j.profile.detail(j.frame)){
             if(j.profile.panel==PartyFocus::Panel::Growth)
                 return "Spend Sphere Levels to move on the grid.";
@@ -152,6 +157,7 @@ const char* help(const Journal& j) {
         return j.chart().area()<0?"Select a place to view its routes.":"Select a stop to trace links. Access may vary.";
     }
     if(j.tab==Tab::Loadout){
+        if(j.loadout.modal())return j.loadout.help();
         if(j.loadout.section==1&&j.loadout.comparing){
             const auto kit=j.loadout.outfit(j);
             return kit.count-kit.first_alternative(j.loadout.slot)>1?
@@ -159,7 +165,9 @@ const char* help(const Journal& j) {
         }
         if(j.loadout.section==2)return "Review HP and MP changes seen in battle.";
         if(!j.active())return "Load a game to see the party's belongings.";
-        return j.loadout.section?"Select an ally, then a slot to inspect gear.":"Select an item to see its details.";
+        if(j.frame.mode==Mode::Battle)return "Inspect your loadout. Changes are for the field.";
+        return j.loadout.section?"Choose a slot, then a piece to compare or equip.":
+                                 "Select an item to inspect it or choose a target.";
     }
     if(j.collecting()){
         if(!j.active())return "Load a game to see your capture counts.";
@@ -218,6 +226,15 @@ void View::profile_header(const Journal& j,const Host* host){
 
 void View::heading(const Journal& j,const char* title,const Host* host){
     const bool guides=j.can_switch_game();
+    // Runtime-25 owns A/B while the lower screen has focus. Don't
+    // advertise an active controller to a player navigating by touch.
+    const bool pad=j.controller&&!guides;
+    const auto prompts=[&](int x,int y){
+        pad_icon(c,menu,host,j.x2,PadIcon::A,x,y,43);
+        label(host,strong29,x+31,y+10,"Select",102,p.mist);
+        pad_icon(c,menu,host,j.x2,PadIcon::B,x+169,y,43);
+        label(host,strong29,x+200,y+10,"Game",94,p.mist);
+    };
     if(!j.x2){
         const int strip=guides?827:1154;
         if(!overlay(menu,host,c.pixels.data(),W,H,{43,48,strip,76},Overlay::Strip)){
@@ -227,7 +244,11 @@ void View::heading(const Journal& j,const char* title,const Host* host){
         }
         if(!overlay(menu,host,c.pixels.data(),W,H,{57,24,77,25},Overlay::Help))
             label(host,strong29,57,46,"HELP",115,white);
-        label(host,body34,78,98,help(j),strip-65,white,Left,255,true,24);
+        label(host,body34,78,98,help(j),strip-(pad?410:65),white,Left,255,true,24);
+        if(pad){
+            c.fill(844,61,1,50,p.edge,132);
+            prompts(894,86);
+        }
         if(!guides)return;
         for(int i=0;i<2;i++){
             int x=888+i*156;
@@ -245,6 +266,7 @@ void View::heading(const Journal& j,const char* title,const Host* host){
     c.fill(44,148,1160,1,p.abyss,142);
     c.hgrad(44,143,end-30,2,gold,p.mist,86,210);
     if(!guides){
+        if(pad)prompts(j.tab==Tab::Home&&j.active()?618:894,91);
         if(j.tab==Tab::Home&&j.active()){
             if(j.frame.chapter>0){
                 if(!menu_labels::chapter.draw(c,menu,host,975,37,40))

@@ -49,9 +49,10 @@ Surface::Surface(const Byte* data, std::size_t n, unsigned w, unsigned h,
     : width(w), height(h), tile(tile_height), format(codec) {
     if (!data || !w || !h || w > 4096 || h > 4096 || tile > 16 || (tile & (tile - 1)))
         return;
-    if (format != Format::RGBA8 && format != Format::BC1 && format != Format::BC3) return;
-    const unsigned rows = format == Format::RGBA8 ? h : (h + 3) / 4;
-    pitch = format == Format::RGBA8 ? w * 4 : ((w + 3) / 4) * (format == Format::BC1 ? 8 : 16);
+    const bool raw = format == Format::RGBA8 || format == Format::BGRA8;
+    if (!raw && format != Format::BC1 && format != Format::BC3) return;
+    const unsigned rows = raw ? h : (h + 3) / 4;
+    pitch = raw ? w * 4 : ((w + 3) / 4) * (format == Format::BC1 ? 8 : 16);
     unsigned needed = pitch * rows;
     if (tile) {
         pitch = (pitch + 63) & ~63u;
@@ -63,8 +64,9 @@ Surface::Surface(const Byte* data, std::size_t n, unsigned w, unsigned h,
 
 Word Surface::pixel(unsigned x, unsigned y) const {
     if (!bytes || x >= width || y >= height) return 0;
-    const unsigned row = format == Format::RGBA8 ? y : y / 4;
-    const unsigned col = format == Format::RGBA8 ? x * 4 : (x / 4) * (format == Format::BC1 ? 8 : 16);
+    const bool raw = format == Format::RGBA8 || format == Format::BGRA8;
+    const unsigned row = raw ? y : y / 4;
+    const unsigned col = raw ? x * 4 : (x / 4) * (format == Format::BC1 ? 8 : 16);
     unsigned at = row * pitch + col;
     if (tile) {
         // Tegra X1 interleaves byte-column bits 5 and 4 with the lowest
@@ -76,6 +78,7 @@ Word Surface::pixel(unsigned x, unsigned y) const {
              ((row & 1) << 4) + (col & 15);
     }
     const Byte* p = bytes + at;
+    if (format == Format::BGRA8) return p[2] | (p[1] << 8) | (p[0] << 16) | (Word(p[3]) << 24);
     if (format == Format::RGBA8) return half(p) | (half(p + 2) << 16);
     return s3tc(p, 4 * (y % 4) + x % 4, format == Format::BC3);
 }

@@ -1,10 +1,43 @@
 # Live items and gear
 
-The readers only request the inventory when the Loadout panel needs it. The
-normal party and dialogue paths keep their existing guest read budgets.
+Status and the Items and Equipment pages request the live inventory.
+The party overview, dialogue and battle report skip these extra reads.
 A successful sample preserves the player's bag order. Items at zero quantity
 stay hidden. Each panel distinguishes an empty bag from an unavailable read.
-The display uses current fields only and stores no bag or equipment history.
+A pending action holds one snapshot in memory until the player dismisses it
+or leaves Loadout. Spira stores no inventory or equipment history.
+
+## Reviewing an action
+
+The [request checks](../../src/loadout/request.cpp) use the same sampled
+records for the native companion and the desktop preview. A selection first
+opens a review. On the device, **Controls** opens a manual pad. Each
+direction or button sends one input to the game. Follow the cursor on the
+upper screen and make the selection there. **Track** is available when
+input support is absent. It watches for the same result while you play.
+Only the desktop preview can apply a selection to its sample party.
+**Practice** applies the sample outcome on confirmation. **Rehearsal**
+shows the pad instead. It counts simulated inputs separately from the
+sample result so even an A press cannot stand in for verification.
+
+- A recovery item needs a valid target. The ten supported items run from
+  Potion to Megalixir. Ailment cures stay inspectable because the live
+  roster lacks a complete set of ailments. Verification requires the
+  selected stack to drop by one and the affected gauges to increase.
+- X weapons and armor require a matching owner and a replacement. The
+  original inventory slot distinguishes pieces with identical names.
+- X-2 accessories can move between slots, swap with a worn copy or return
+  to the bag. Verification checks both slots on each wearer and every spare
+  stack. Returning a piece to a stack of 99 is unavailable.
+
+The pad closes on a lost sample, party change, combat transition or after
+45 seconds.
+During a partial update, such as an item count decreasing before HP changes,
+it stops accepting input immediately. A matching sample must follow within
+1.6 seconds. Until the current menu and cursor are observable, these checks
+can verify a result after the fact but cannot prevent choosing a different
+command on the upper screen. **Stop** ends tracking without undoing an
+action already made in the game.
 
 ## Reading an inventory
 
@@ -80,6 +113,9 @@ Run `python3 build.py --host-only` with the build dependencies from the main
 README. The tests use invented records and strings. They exercise slot order,
 roster changes, independent read failures, torn table reads, hidden equipment,
 accessory positions, malformed names, cache reuse and label coverage.
+[Request tests](request_test.cpp) cover recovery, identity, slot movement
+and partial updates. [Loadout UI tests](../ui/loadout_test.cpp) exercise
+targeting, review, cancel, timeout and readback for both games.
 For a live check compare both bags to the in-game menus, then use an item,
 change an equipped piece and reload an earlier save. Confirm depleted stacks
 and old wearers disappear. Check a title change for stale data.

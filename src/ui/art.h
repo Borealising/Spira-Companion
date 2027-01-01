@@ -1,8 +1,21 @@
 #pragma once
 #include "canvas.h"
 #include "dsmod_module_abi.h"
+#include "icons/menu.h"
 
 namespace spira::ui {
+// Artwork is centered at x,y. Item and equipment calls leave a miss for
+// the caller's category drawing. Button prompts include their own fallback.
+enum class PadIcon { A, B, X, Y, L, R, Up, Down, Left, Right };
+void pad_icon(Canvas&,icons::Menu&,const EdenDsmodHostApi*,bool x2,
+              PadIcon,int x,int y,int height);
+bool item_icon(Canvas&,icons::Menu&,const EdenDsmodHostApi*,bool x2,
+               int id,int x,int y,int size);
+bool equipment_icon(Canvas&,icons::Menu&,const EdenDsmodHostApi*,bool x2,
+                    bool armor,const char* wearer,int x,int y,int size);
+bool job_icon(Canvas&,icons::Menu&,const EdenDsmodHostApi*,const char* dressphere,
+              int x,int y,int size);
+
 // X's nameplate and numeric field. The join begins at the absolute x
 // coordinate seam and shifts by slope pixels from top to bottom.
 void formation_strip(Canvas&,int x,int y,int w,int h,int seam,int slope,bool reserve=false);

@@ -6,6 +6,11 @@
 
 namespace spira::icons {
 
+// The same roster and job names select portraits and menu icons. The
+// icon sheets use compact cell numbers and reserve zero for a miss.
+unsigned equipment_sprite(const char* wearer, bool armor);
+unsigned job_sprite(const char* dressphere);
+
 // Owned by the DSMod image worker. No guest pointers or host handles persist.
 class Portraits {
 public:

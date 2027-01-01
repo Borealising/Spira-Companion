@@ -2,6 +2,7 @@
 // invented frames directly into the module. The Android ABI stays unchanged.
 #include "module.cpp"
 #include "profile_sample.h"
+#include "practice.h"
 #include <map>
 #include <memory>
 
@@ -14,6 +15,11 @@ static decltype(EdenDsmodHostApi::read_romfs) source=nullptr;
 std::map<std::string,int64_t> bindings,flags;
 std::vector<uint8_t> pixels;
 bool prefer_still=false;
+// A rehearsal uses the real guide panel and records the module's output
+// pulse. The sample host has no controller or writable guest connected.
+bool rehearsal=false;
+uint64_t sample_tick=0;
+int presses=0,last_button=0;
 // A host may supply an in-process desktop decoder. Its only inputs are the
 // exact same video packets the Android decoder receives, never a movie URL.
 using Decode=int(*)(int,const uint8_t*,unsigned,int,int,uint8_t*);
@@ -79,27 +85,37 @@ void sample_scene(Journal& j, int scene) {
     }
     auto& bag=f.loadout;
     bag.items_known=bag.gear_known=true;
-    bag.item_count=8;bag.gear_count=10;bag.wearers=7;
-    for(int i=0;i<bag.item_count;++i)bag.items[i]={uint16_t(0x2000+i),uint8_t(32-4*i)};
+    bag.item_count=11;
+    bag.gear_count=sequel?10:4*f.count+2;
+    bag.wearers=uint16_t((1u<<f.count)-1);
+    for(int i=0;i<bag.item_count;++i)bag.items[i]={uint16_t(0x2000+i),uint8_t(i==6?1:32-3*i)};
     for(int i=0;i<bag.gear_count;++i){
         auto& g=bag.gear[i];
         g.slot=uint8_t(i);g.quantity=1;
-        if(i<6)g.wearer=int8_t(i/2);
+        if(i<2*f.count)g.wearer=int8_t(i/2);
         if(sequel){
             g.kind=loadout::Kind::Accessory;
             g.id=uint16_t(0x9000+i);
+            if(i==6)g.quantity=3;
             if(i<6)g.slot=uint8_t(i%2);
         }else{
-            constexpr uint8_t id[]={0,2,1};
-            g.owner=int8_t(i<6?i/2:0);
+            // Supply both slots and at least one alternative per hero,
+            // including the two reserve members on the Field screen.
+            constexpr uint8_t id[]={0,2,1,5,4};
+            const int spare=i-2*f.count;
+            g.owner=int8_t(spare<0?i/2:std::max(0,spare/2-1));
             g.character=id[g.owner];
             g.kind=i%2?loadout::Kind::Armor:loadout::Kind::Weapon;
             g.id=i%2?0x509d:i==2?0x5045:0x5046;
             g.slots=uint8_t(4-i%3);
             g.abilities[0]=uint16_t(i%2?0x8072:0x8062+i%3);
             // The first alternative should demonstrate changed and shared slots.
-            if(i==6){g.id=0x5001;g.slots=3;g.abilities[1]=0x801e;}
-            if(i==8){g.id=0x5010;g.abilities[1]=0x8022;}
+            if(spare>=0){
+                g.id=uint16_t(i%2?0x507b:g.owner==1?0x5046:0x5045);
+                g.slots=3;
+                g.abilities[1]=uint16_t(i%2?0x8073:0x8022);
+            }
+            if(spare==0){g.id=0x5001;g.abilities[0]=0x8062;g.abilities[1]=0x801e;}
         }
     }
     auto visit=[&](int room){
@@ -164,6 +180,9 @@ void highlight(int focus,int reduced){
     flags["@flag:spira.pad"]=focus;
     prefer_still=bool(reduced);
 }
+void pad_mode(int active){
+    flags["@flag:spira.pad"]=active?3:0;
+}
 int launch_shift(){return state->displayed_shift.load();}
 int launch_edge(int y){return Launch::edge(y);}
 int launching(){return state->now.launcher()&&state->now.launch.playing;}
@@ -177,8 +196,20 @@ void scene(int id){
     flags["@flag:spira.pad"]=0;
     // Launching from a guide goes through the same program detection path
     // as the device. A fresh sample session keeps repeated demos deterministic.
-    if(!state||!id||state->now.program!=Game::Unknown)state=std::make_unique<State>();
-    if(id==9||id==10){
+    // A link to a specific page skips the collection handoff. Rehearsal
+    // has a simulated clock, so it must never inherit a real-time intro.
+    if(!state||!id||id>=7||state->now.program!=Game::Unknown)state=std::make_unique<State>();
+    rehearsal=id==13||id==14;
+    presses=last_button=0;
+    sample_tick=0;
+    if(id>=11&&id<=14){
+        auto& j=state->now;
+        sample_scene(j,(id%2)?2:5);
+        Frame f=j.frame;
+        f.party[2].hp=0;
+        j.observe(f);
+        j.act("tab",int(Tab::Loadout));
+    }else if(id==9||id==10){
         sample_scene(state->now,id==9?2:5);
         state->now.act("tab",int(Tab::Journal));
         state->now.act("fiends",0);
@@ -187,6 +218,8 @@ void scene(int id){
         state->now.act("hub",1);
         state->now.act("profile",id-6);
     }else sample_scene(state->now,id);
+    state->now.loadout.practice=!rehearsal;
+    state->now.loadout.rehearsal=rehearsal;
 }
 // Let the browser reflect taps on the native profile, including navigation
 // back to the field. This query is local to the sample host.
@@ -200,11 +233,66 @@ int64_t binding(const char* key){
 }
 void home(){
     if(!state->now.launcher()){
+        state->now.loadout.cancel();
         state->accept("tab",int(Tab::Home));
         state->tapped=Tab::Collection; // Sidebar controls simulate navigation without a tab touch.
     }
 }
-void tap(const char* op,int64_t arg){state->accept(op,arg);}
+void tap(const char* op,int64_t arg){
+    auto& j=state->now;
+    auto& kit=j.loadout;
+    const bool was_open=kit.buttons_open();
+    if(!state->accept(op,arg))return;
+    if(rehearsal){
+        if(!was_open&&kit.buttons_open())presses=last_button=0;
+        return;
+    }
+    loadout::Request r;
+    if(!kit.take_request(j,r))return;
+    Frame sample=j.frame;
+    if(!demo::apply(sample,r)){kit.reject();return;}
+    kit.finish(true);
+    j.observe(sample);
+}
+int practice_result(){
+    // Test the change independently. A button is never evidence that
+    // the user activated an item or successfully changed a slot.
+    auto& j=state->now;
+    auto& kit=j.loadout;
+    if(!rehearsal||!kit.buttons_open()||!presses)return 0;
+    Frame sample=j.frame;
+    if(!demo::apply(sample,kit.request)){kit.reject();return 0;}
+    j.observe(sample);
+    return 1;
+}
+int practice_press(){return rehearsal?last_button:0;}
+int practice_count(){return rehearsal?presses:-1;}
+int practice_cooling(){return rehearsal&&state->pad.cooling();}
+int practice_panel(){
+    const auto& j=state->now;
+    return j.tab==Tab::Loadout?int(j.loadout.stage):-1;
+}
+int practice_value(int field,int index){
+    const auto& j=state->now;
+    const auto& f=j.frame;
+    const auto& b=f.loadout;
+    if(field==0)return int(j.loadout.notice);
+    if(field==1&&unsigned(index)<unsigned(f.count))return int(f.party[index].hp);
+    if(field==2&&unsigned(index)<unsigned(f.count))return int(f.party[index].mp);
+    if(field==3){
+        for(int i=0;i<b.item_count;i++)if(b.items[i].id==index)return b.items[i].quantity;
+        return 0;
+    }
+    if(field==4||field==5){
+        for(int i=0;i<b.gear_count;i++){
+            const auto& g=b.gear[i];
+            if(field==4&&g.wearer>=0&&2*g.wearer+(j.x2?int(g.slot):int(g.kind))==index)return g.id;
+            if(field==5&&g.wearer<0&&g.id==index)return g.quantity;
+        }
+        return 0;
+    }
+    return -1;
+}
 void mark(const char* key){flags[std::string("@flag:")+key]^=1;}
 int phase_top(){return Motion::top(state->now.x2);}
 int phase_height(){return Motion::height;}
@@ -213,11 +301,23 @@ int phase_ms(){return Motion::interval;}
 const uint8_t* render(double zoom,double x,double y,int phase){
     Host h{};
     h.read_romfs=source;
+    if(rehearsal){
+        h.get_tick=[](void*){return sample_tick;};
+        ++sample_tick;
+        if(state->pad.pending()){
+            // A fresh, unchanged synthetic frame acts as the sample
+            // between the lower-screen tap and its host publication.
+            const Frame frame=state->now.frame;
+            state->now.observe(frame);
+            state->pad.sampled();
+        }
+    }
     h.begin_output=[](void*){bindings.clear();};
     h.end_output=[](void*){};
     h.publish_i64=[](void*,const char* k,int64_t v){bindings[k]=v;};
     h.publish_text=[](void*,const char*,const char*){};
     h.get_i64=[](void*,const char* key,int64_t fallback){
+        if(rehearsal&&!std::strcmp(key,"__aux_present"))return int64_t(1);
         const auto i=flags.find(key);
         return i==flags.end()?fallback:i->second;
     };
@@ -227,9 +327,15 @@ const uint8_t* render(double zoom,double x,double y,int phase){
     state->now.reduced_motion=prefer_still||h.get_i64(nullptr,"@flag:spira.reduce_motion",0)>0;
     state->camera={zoom,x,y};
     const auto last=state->sequence;
-    const auto clock=phase<0?State::Clock::now():
-        state->entered+std::chrono::milliseconds(phase*Motion::interval);
+    // This host runs only on a browser request. Step with simulated
+    // time during pad rehearsal so thinking time isn't a lost surface.
+    const auto clock=phase>=0?state->entered+std::chrono::milliseconds(phase*Motion::interval):
+        rehearsal?State::Clock::time_point(std::chrono::milliseconds(17*sample_tick)):State::Clock::now();
     state->publish(h,clock);
+    if(rehearsal&&binding("spira.pulse")){
+        ++presses;
+        last_button=int(binding("spira.pulse"));
+    }
     if(binding("spira.atlas.sync")){
         for(auto key:State::goal_keys)flags[key]=binding(key+6);
         for(int title=1;title<=2;title++)for(int w=0;w<atlas::Visits::words;w++){

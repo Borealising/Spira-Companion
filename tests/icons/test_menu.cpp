@@ -24,7 +24,7 @@ struct Source {
     EdenDsmodHostApi host{};
     std::vector<Byte> bytes;
     unsigned body = 0, calls = 0;
-    unsigned row;
+    unsigned row, blocks;
     const unsigned header;
     bool mounted = true, sequel;
 
@@ -40,7 +40,9 @@ struct Source {
            unsigned columns = 1024, Format format = Format::BC3)
         : header(head), sequel(x2) {
         const bool bc1 = format == Format::BC1;
-        const unsigned payload = rows * columns / (bc1 ? 2 : 1);
+        const bool raw = format == Format::BGRA8;
+        const unsigned payload = raw ? (columns == 408 ? 416 * 384 * 4 : rows * columns * 4)
+                                     : rows * columns / (bc1 ? 2 : 1);
         host.userdata = this;
         host.read_romfs = read;
         host.get_i64 = query;
@@ -48,7 +50,8 @@ struct Source {
         row = 16 + 32 * (count + slot);
         const unsigned index = 16 + 64 * count;
         const unsigned span = 4 + std::strlen(name) + 1;
-        body = index + span + 2 * (payload / 65536 + 1);
+        blocks = index + span;
+        body = blocks + 2 * ((payload + header + 65535) / 65536);
         bytes.resize(body + header + payload);
         std::memcpy(bytes.data(), "SRYK", 4);
         put(4, body);
@@ -57,10 +60,16 @@ struct Source {
         put(row + 16, body);
         put(index, span);
         std::memcpy(&bytes[index + 4], name, span - 4);
-        bytes[body - 2] = Byte(header);
-        bytes[body - 1] = Byte(header >> 8);
+        bytes[body - 2] = Byte(header + payload);
+        bytes[body - 1] = Byte((header + payload) >> 8);
         std::memcpy(&bytes[body], "RYHP", 4);
         put(body + 80, payload);
+        if (raw) {
+            put(body + header - 174, columns);
+            put(body + header - 170, rows);
+            std::memcpy(&bytes[body + header - 43], "ARGB8", 5);
+            return;
+        }
         put(body + header - 173, columns);
         put(body + header - 169, rows);
         std::memcpy(&bytes[body + header - 42], bc1 ? "DXT1" : "DXT5", 4);
@@ -210,9 +219,84 @@ void check_stone() {
     assert(draw(511, 511) && p == yellow);
     assert(stone.calls == calls);
 }
+
+void check_raw(Source& file, MenuSheet sheet, bool pad) {
+    const int w = pad ? 408 : 1024, h = pad ? 272 : 512;
+    const unsigned at = file.body + file.header;
+    // On the padded pad sheet the top row is row 15 of tile group 2.
+    const unsigned high = pad ? 2 * 416 * 128 * 4 + 512 + 208
+                              : 3 * 1024 * 128 * 4 + 15 * 512 + 208;
+    const unsigned right = pad ? 25 * 8192 + 44 : 63 * 8192 + 300;
+    file.put(at, 0xff0000ff);
+    file.put(at + high, 0xffff0000);
+    file.put(at + high + right, 0xff00ff00);
+    Menu menu;
+    Pixel p = yellow;
+    auto draw = [&](int x, int y) {
+        return menu.draw(&file.host, sheet, {x, y, 1, 1}, &p, 1, 1, {0, 0, 1, 1});
+    };
+    assert(!draw(w, 0) && !draw(0, h) && file.calls == 0);
+    assert(draw(0, 0) && p == red);
+    const auto calls = file.calls;
+    assert(draw(w - 1, 0) && p == green && file.calls == calls);
+    assert(draw(0, h - 1) && p == blue && file.calls == calls);
+    for (auto offset : {80u, file.header - 174, file.header - 170,
+                        file.header - 43, file.header - 39}) {
+        file.bytes[file.body + offset] ^= 1;
+        menu.clear();
+        assert(!draw(0, 0) && p == blue);
+        file.bytes[file.body + offset] ^= 1;
+    }
+}
+
+void check_items() {
+    // A single raw block with an invented item table. Row one contains
+    // a bad icon ID and must never point into another row of the atlas.
+    Source file(false, 28721, "ffx_ps2/ffx/master/new_uspc/battle/kernel/item.bin");
+    constexpr unsigned table_size = 20 + 96 * 112 + 1;
+    file.put(file.row + 8, table_size);
+    file.bytes.resize(file.body + table_size);
+    file.put(file.blocks, table_size);
+    file.put(file.body + 8, 111 << 16);
+    file.put(file.body + 12, (96 * 112 << 16) + 96);
+    file.bytes[file.body + 40] = 22;
+    file.bytes[file.body + 40 + 96] = 45;
+    file.bytes[file.body + 40 + 111 * 96] = 44;
+    Menu menu;
+    assert(!menu.item_sprite(nullptr, 0) && !menu.item_sprite(&file.host, 112));
+    file.mounted = false;
+    assert(!menu.item_sprite(&file.host, 0) && !file.calls);
+    file.mounted = true;
+    assert(menu.item_sprite(&file.host, 0) == 22);
+    const auto calls = file.calls;
+    assert(!menu.item_sprite(&file.host, 1));
+    assert(menu.item_sprite(&file.host, 111) == 44 && file.calls == calls);
+    file.put(file.body + 8, (0x206f << 16) + 0x2000);
+    menu.clear();
+    assert(menu.item_sprite(&file.host, 0) == 22);
+    file.bytes[file.body + 12] = 95;
+    menu.clear();
+    assert(!menu.item_sprite(&file.host, 0));
+    file.bytes[file.body + 12] = 96;
+    file.put(file.body + 8, (0x306f << 16) + 0x3000);
+    menu.clear();
+    assert(!menu.item_sprite(&file.host, 0));
+}
 }  // namespace
 
 int main() {
+    {
+        Source x(false, 2635, "ffx_data/gamedata/ps3data/menu/nvn/pad_icon.dds.phyre",
+                 3150, 272, 408, Format::BGRA8);
+        Source x2(true, 3852, "ffx-2_data/gamedata/ps3data/menu/nvn/pad_icon.dds.phyre",
+                  3150, 272, 408, Format::BGRA8);
+        Source bag(false, 2549, "ffx_data/gamedata/ps3data/menu_us/nvn/icon.dds.phyre",
+                   3150, 512, 1024, Format::BGRA8);
+        check_raw(x, MenuSheet::XPad, true);
+        check_raw(x2, MenuSheet::X2Pad, true);
+        check_raw(bag, MenuSheet::XIcons, false);
+        check_items();
+    }
     Source a(false, 2548, "ffx_data/gamedata/ps3data/menu_us/nvn/battle.dds.phyre");
     Source b(false, 2550, "ffx_data/gamedata/ps3data/menu_us/nvn/meswin.dds.phyre");
     Source c(true, 3764, "ffx-2_data/gamedata/ps3data/menu_us/nvn/b_menu1.dds.phyre");

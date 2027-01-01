@@ -566,11 +566,13 @@ void battle_rows() {
         p.put(phase, 8);
         p.interrupt = interrupt;
         assert(r.sample(p.host, f) && f.mode == Mode::Unknown && !p.interrupt);
+        assert(f.commands_blocked);
     }
     p.put(owner, allocation, 8);
     p.put(phase, 0);
     p.sample.put(actor + 4 * stride + 0x1c, 309);
     assert(r.sample(p.host, f) && f.mode == Mode::Unknown && f.party[0].hp == 309);
+    assert(!f.commands_blocked);
 }
 
 void resolves_separate_program() {

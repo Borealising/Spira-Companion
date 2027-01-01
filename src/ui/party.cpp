@@ -158,7 +158,8 @@ void View::member(const Member& m,const Recent& recent,int y,int h,int idx,bool 
         bar(c,left+1,cy+(stacked?82:61),width-3,9,m.gauge*.01f,m.gauge==100?0xffde62:0xfc944d);
     }else if(x2&&m.level>0){
         if(!menu_labels::level.draw(c,menu,host,left+1,cy+31,30))c.type(strong29,left,cy+56,"Lv.",gold);
-        label(host,strong32,left+61,cy+56,to_string(m.level),89);
+        label(host,strong32,left+61,cy+56,to_string(m.level),76);
+        if(m.status)job_icon(c,menu,host,m.status,484,cy+43,42);
     }
     if(x2||battle){
         c.grad(526,y+12,1,h/2-12,p.edge,p.mist,0,117);
@@ -251,6 +252,14 @@ void View::status(const Journal& j,const Host* host){
         if(change)label(host,strong29,832,y+66,delta,157,change>0?0x9dffce:0xffb296,Center);
         label(host,body28,1150,y+66,missing,231,p.mist,Right);
     }
+    if(j.status_items()){
+        const int suggested=j.suggested_item();
+        const auto& item=f.loadout.items[suggested>=0?suggested:0];
+        if(!item_icon(c,menu,host,j.x2,item.id,766,530,43))
+            item_symbol(c,p,766,530,item);
+        label(host,strong26,799,540,"Items",91,gold);
+        pointer(j.x2,host,913,530,1,true);
+    }
     rail(c,p,506,568,651);
     if(j.x2){
         if(!menu_labels::level.draw(c,menu,host,514,598,38))label(host,strong36,514,630,"Lv.",81,gold);
@@ -280,7 +289,9 @@ void View::status(const Journal& j,const Host* host){
             c.fill(x,931,571,1,ink,236);
         }
         c.hgrad(x+1,702,568,55,ink,p.dusk,171,73);
-        emblem(c,x+43,730,22,j.x2?7:i?6:3,gold);
+        if(!equipment_icon(c,menu,host,j.x2,i==1,m.name,x+43,730,46))
+            emblem(c,x+43,730,22,j.x2?7:i?6:3,gold);
+        if(j.status_gear())pointer(j.x2,host,x+527,730,1,true);
         label(host,strong29,x+83,741,j.x2?"Accessory "+to_string(i+1):i?"Armor":"Weapon",410,gold);
         if(outfit.wearer!=index||k<0){
             label(host,body34,x+34,817,outfit.wearer==index?"Empty":"Unavailable",495,p.edge);

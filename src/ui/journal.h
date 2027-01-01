@@ -106,6 +106,7 @@ struct Journal {
     int party_page=0;
     PartyFocus profile;
     bool reduced_motion=false;
+    bool controller=false; // Host owns directional navigation and the focus frame.
     Launch launch;
     // Reveals last only while viewing this list. Save flags never opt into spoilers.
     bool list_open=false;
@@ -234,8 +235,50 @@ struct Journal {
             n+=complete?done(g):tracker::group(x2,g).size;
         return n;
     }
+    bool status_open() const {
+        return tab==Tab::Party&&active()&&program==frame.game&&profile.open()&&
+               profile.index<frame.count&&profile.panel==PartyFocus::Panel::Status;
+    }
+    bool status_gear() const {
+        return status_open()&&frame.loadout.gear_known&&
+               (frame.loadout.wearers&(1u<<profile.index));
+    }
+    bool status_items() const {
+        return status_open()&&frame.mode!=Mode::Battle&&!frame.commands_blocked&&frame.loadout.items_known&&
+               frame.loadout.item_count>0&&frame.loadout.item_count<=256;
+    }
+    // Choose by item ID, even if the user sorts the bag. This is only
+    // a suggestion. The Target page still asks for an explicit recipient.
+    int suggested_item() const {
+        if(!status_items())return -1;
+        int best=-1;
+        const auto& b=frame.loadout;
+        for(int i=0;i<b.item_count;++i){
+            const auto& it=b.items[i];
+            if(!it.quantity||(best>=0&&it.id>=b.items[best].id)||
+               spira::loadout::party_item(it.id)||
+               spira::loadout::target_error(frame,it.id,profile.index))continue;
+            best=i;
+        }
+        return best;
+    }
     bool act(const char* what,int v,const atlas::Camera& camera={}) {
         if(!what)return false;
+        if(!std::strcmp(what,"from_status")){
+            // Opening Loadout carries a suggestion only. The player still
+            // chooses a target and reviews it before any input is enabled.
+            if(v<0||v>2||!(v==2?status_items():status_gear()))return false;
+            const int ally=profile.index;
+            const int suggested=v==2?suggested_item():-1;
+            if(!act("tab",int(Tab::Loadout)))return false;
+            loadout.preferred=ally;
+            if(v<2){
+                loadout.section=1;
+                loadout.wearer=ally;
+                loadout.slot=v;
+            }else if(suggested>=0)loadout.selection[0]=suggested;
+            return true;
+        }
         if(!std::strcmp(what,"browse")&&launcher()&&program==Game::Unknown&&(v==0||v==1)){
             x2=bool(v);
             return act("tab",int(Tab::Home));
@@ -269,9 +312,14 @@ struct Journal {
             leave_list();
             chart().confirm=false;
             marker=-1;
+            if(tab==Tab::Loadout)loadout.cancel();
             tab=Tab(v);profile={};fiends={};
             if(tab==Tab::Map)chart().open();
-            if(tab==Tab::Loadout)loadout={};
+            if(tab==Tab::Loadout){
+                const bool preview=loadout.practice,buttons=loadout.controls,rehearsal=loadout.rehearsal;
+                loadout={};
+                loadout.practice=preview;loadout.controls=buttons;loadout.rehearsal=rehearsal;
+            }
             list=-1;
             // Home always shows the front line. Reset the page used by the
             // redraw check even when returning from a reserve's profile.

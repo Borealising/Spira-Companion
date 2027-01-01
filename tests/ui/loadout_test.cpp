@@ -349,6 +349,139 @@ void reserves(View& view){
     assert(cursor.pick(j,tap(Outfit::row(3))) && cursor.selected(j)==255);
     paint(view,j);
 }
+
+void commands(Game game,View& view){
+    using Stage=Loadout::Stage;
+    using Notice=Loadout::Notice;
+    const bool x2=game==Game::X2;
+    auto f=inventory(game);
+    f.location=10;f.play_seconds=77;
+    f.loadout.item_count=11;
+    f.loadout.items[0].quantity=4;
+    f.count=x2?3:4;
+    f.party[0].name=x2?"Yuna":"Tidus";
+    f.party[1].name=x2?"Rikku":"Yuna";
+    f.party[1].active=true;
+    f.party[2]={x2?"Paine":"Auron","KO",0,810,12,40};
+    if(!x2)f.party[3]={"Lulu",nullptr,210,411,42,50,-1,false};
+    Journal j;
+    j.observe(f);j.act("tab",int(Tab::Loadout));
+    auto& d=j.loadout;
+    d.controls=true;
+    auto hit=[&](int i){return j.act("kit",i);};
+    loadout::Request r;
+    auto confirm=[&](bool sent){
+        assert(d.stage==Stage::Review&&hit(1)&&!hit(1));
+        assert(d.take_request(j,r)&&!d.take_request(j,r));
+        d.finish(sent);
+    };
+    assert(!hit(1)&&!hit(-1)&&!hit(16)&&!hit(12));
+    assert(hit(0)&&d.stage==Stage::Target);
+    assert(!hit(0)&&!hit(1)&&!hit(5)&&!hit(8));
+    assert(!j.act("turn",1)&&!j.act("loadout",1)&&!j.act("gear_row",1));
+    assert(!d.rows(j)&&j.pages()==1);
+    paint(view,j);
+    if(!x2){
+        assert(hit(7)&&d.allies==1&&hit(3)&&d.request.member==3);
+        assert(hit(2)&&hit(6)&&d.allies==0);
+    }
+    assert(hit(4)&&hit(2)&&d.stage==Stage::Target&&hit(3));
+    paint(view,j);
+    confirm(false);
+    assert(r.member==0&&r.id==0x2000&&r.op==loadout::Operation::Use);
+    assert(d.buttons_open()&&d.available(j)==0xff04u&&!hit(12));
+    unsigned targets=0;
+    d.targets(j,[&](int i,Outfit::Box box){
+        assert(box.w>=56&&box.h>=56&&box.x>=0&&box.x+box.w<=W&&box.y>=0&&box.y+box.h<=H);
+        for(int k=0;k<i;++k)if(targets&(1u<<k)){
+            const auto other=d.control(k);
+            assert(other.x+other.w<=box.x||box.x+box.w<=other.x||
+                   other.y+other.h<=box.y||box.y+box.h<=other.y);
+        }
+        targets|=1u<<i;
+    });
+    assert(targets==d.available(j));
+    paint(view,j);
+    f.mode=Mode::Menu; // The clock can stand still while the party menu is open.
+    j.observe(f);
+    assert(d.buttons_open());
+    --f.loadout.items[0].quantity;
+    j.observe(f);
+    assert(d.paused&&d.available(j)==4&&!d.buttons_open());
+    f.party[0].hp+=30;
+    j.observe(f);
+    assert(d.notice==Notice::Applied&&d.hp_gain==30&&d.available(j)==4);
+    paint(view,j);
+    assert(hit(2)&&!d.modal()&&!d.source);
+
+    d.controls=false;
+    assert(hit(0)&&hit(3));
+    confirm(false);
+    d.controls=true; // Reconnection must never turn Track into live input.
+    assert(d.pending()&&!d.buttons_open()&&d.available(j)==4);
+    assert(!d.expire(1)&&!d.expire(45000)&&d.expire(45001));
+    assert(d.notice==Notice::TimedOut&&hit(2));
+    assert(hit(0)&&hit(3));
+    confirm(false);
+    auto transient=f;
+    --transient.loadout.items[0].quantity;
+    j.observe(transient);
+    assert(d.paused&&!d.expire(100)&&d.expire(1700)&&d.notice==Notice::Changed);
+    j.observe(f);
+    assert(hit(2)&&hit(0)&&hit(3));
+    j.observe(f,true);
+    assert(!hit(1)&&d.notice==Notice::Changed&&hit(2));
+    assert(hit(0)&&hit(3)&&hit(1));
+    j.frame.commands_blocked=true;
+    assert(!d.take_request(j,r)&&d.notice==Notice::Changed&&hit(2)&&!hit(0));
+    j.observe(f);
+    assert(hit(0)&&j.act("tab",int(Tab::Loadout))&&!d.modal()&&!d.source&&d.controls);
+
+    d.rehearsal=true;
+    assert(j.act("tab",int(Tab::Loadout))&&d.rehearsal&&d.controls);
+    assert(hit(0)&&hit(3));
+    j.controller=true;
+    paint(view,j);
+    confirm(false);
+    assert(d.buttons_open()&&d.available(j)==0xff04u&&!hit(12));
+    paint(view,j);
+    assert(hit(2)&&!d.modal());
+    j.controller=false;
+    d.rehearsal=false;d.practice=true;
+    assert(j.act("gear_row",3)&&hit(0)&&d.stage==Stage::Review);
+    paint(view,j);
+    assert(hit(1)&&d.take_request(j,r)&&r.member==-1);
+    d.reject();
+    assert(d.notice==Notice::Rejected&&hit(2));
+    assert(j.act("turn",1)&&hit(0)&&!hit(3)&&!hit(4)&&hit(5));
+    confirm(true);
+    assert(r.id==0x2006&&!d.buttons_open()&&d.stage==Stage::Wait);
+    f.party[2].hp=100;f.party[2].status=nullptr;
+    --f.loadout.items[6].quantity;
+    j.observe(f);
+    assert(d.notice==Notice::Applied&&d.revived==1&&d.hp_gain==100&&hit(2));
+
+    assert(j.act("loadout",1));
+    if(x2){
+        assert(hit(0)&&d.request.op==loadout::Operation::Remove);
+        paint(view,j);assert(hit(2));
+    }else assert(!hit(0)); // weapon replacement required
+    assert(d.pick(j,tap(Outfit::row(x2?2:1)))&&d.pick(j,tap(Outfit::compare)));
+    assert(hit(0)&&!d.pick(j,tap(Outfit::back)));
+    paint(view,j);confirm(true);
+    assert(r.op==loadout::Operation::Equip&&r.member==0&&r.previous==0);
+    auto* gear=f.loadout.gear;
+    if(x2){
+        gear[0].id=r.id;
+        --gear[r.index].quantity;++gear[4].quantity;
+    }else{
+        gear[0].wearer=-1;gear[r.index].wearer=0;
+    }
+    j.observe(f);
+    assert(d.notice==Notice::Applied&&!d.comparing&&!d.bag_only);
+    paint(view,j);
+    assert(hit(2)&&!d.modal()&&d.outfit(j).selected()==(x2?0:r.index));
+}
 } // namespace
 
 int main(){
@@ -357,8 +490,9 @@ int main(){
         list(game,view);
         gear(game,view);
         comparisons(game,view);
+        commands(game,view);
     }
     abilities();
     reserves(view);
-    std::cout<<"Read-only inventory and equipment checks passed.\n";
+    std::cout<<"Inventory and equipment UI checks passed.\n";
 }

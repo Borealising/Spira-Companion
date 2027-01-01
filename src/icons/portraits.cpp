@@ -21,21 +21,22 @@ constexpr const char* actors[] = {
 };
 constexpr int defaults[] = {1, 11, 4};
 constexpr unsigned first_x2 = std::size(actors) - std::size(defaults);
-constexpr const char* special[] = {"Floral Fallal", "Machina Maw", "Full Throttle"};
 constexpr const char* jobs[] = {
     "", "Gunner", "Gun Mage", "Alchemist", "Warrior", "Samurai", "Dark Knight",
     "Berserker", "Songstress", "Black Mage", "White Mage", "Thief", "Trainer",
-    "Lady Luck", "Mascot",
+    "Lady Luck", "Mascot", "Floral Fallal", "Machina Maw", "Full Throttle",
+    "Psychic", "Festivalist"
 };
 
 int variant(unsigned member, const char* status, int previous) {
     if (member < first_x2) return 0;
     if (status) {
-        for (unsigned i = 1; i < std::size(jobs); ++i)
-            if (!std::strcmp(status, jobs[i])) return int(i);
-        if (!std::strcmp(status, special[member - first_x2])) return 15;
-        if (!std::strcmp(status, "Psychic")) return 28;
-        if (!std::strcmp(status, "Festivalist")) return 29;
+        // The three special emblems share portrait number 15, one per actor.
+        const auto badge = job_sprite(status);
+        if (badge && badge < 15) return int(badge);
+        if (badge == 15 + member - first_x2) return 15;
+        if (badge == 18) return 28;
+        if (badge == 19) return 29;
         if (!std::strcmp(status, "KO") && previous > 0) return previous;
         return -1; // Never substitute the starting outfit for an unknown role.
     }
@@ -133,6 +134,20 @@ std::unique_ptr<Pixel[]> load(const EdenDsmodHostApi& h, unsigned member, int jo
     return decode(file.member(slot, path));
 }
 }  // namespace
+
+unsigned equipment_sprite(const char* wearer, bool armor) {
+    if (!wearer) return 0;
+    for (unsigned i = 0; i < first_x2; ++i)
+        if (!std::strcmp(actors[i], wearer)) return 1 + 2 * i + armor;
+    return 0;
+}
+
+unsigned job_sprite(const char* dressphere) {
+    if (!dressphere) return 0;
+    for (unsigned i = 1; i < std::size(jobs); ++i)
+        if (!std::strcmp(jobs[i], dressphere)) return i;
+    return 0;
+}
 
 bool Portraits::draw(const EdenDsmodHostApi* host, bool x2, const char* name,
                      Pixel* rgba, int width, int height, int cx, int cy, int radius,

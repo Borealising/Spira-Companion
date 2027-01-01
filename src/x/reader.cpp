@@ -310,6 +310,9 @@ bool Reader::sample(const EdenDsmodHostApi& h, Frame& out, bool with_loadout,
     Frame next;
     FieldInfo info;
     if (!field(h, module_.begin() + live_offset, next, info, with_loadout, with_captures)) return false;
+    // An incomplete actor read keeps the field roster visible, never
+    // authorization to use an item during a battle transition.
+    next.commands_blocked = info.phase == 8;
     if (info.phase == 8) battle(h, module_, next);
     // The event caption window is separate from the script data. Only
     // the selected page of an open window can enter dialogue history.

@@ -26,6 +26,22 @@ python tools/preview.py --romfs /path/to/local/romfs --aoc /path/to/local/add-on
 
 Keep those directories outside this checkout. The preview serves rendered frames on the loopback interface. The Android module reads supported media through the companion host and uses Android's own decoder.
 
+## Practice without a handheld
+
+Open [X Loadout](http://127.0.0.1:8250/#x-loadout) or [X-2 Loadout](http://127.0.0.1:8250/#x2-loadout). Each sample starts with a wounded party leader and a knocked-out third ally. Use a Potion or Phoenix Down and inspect the new item count. Change gear and return to Status to see the chosen slot. The sidebar's Loadout shortcut resets the sample.
+
+Use the arrow keys, **Enter** and **Escape**, or a standard browser gamepad. [X pad](http://127.0.0.1:8250/#x-pad) and [X-2 pad](http://127.0.0.1:8250/#x2-pad) open the same scenario in rehearsal mode. Follow the [test guide](1.4.0.md) to try the controller panel. The browser never connects to a game process.
+
+Run `python tests/ui/preview_paths.py` for an offline check of both games' generated touch and controller targets, item use, equipment and simulated responses.
+
+The optional browser test uses Playwright with Chromium. It starts an isolated preview with sample artwork, exercises a simulated standard gamepad and checks five viewport sizes. If you have Chromium installed, pass its executable with `--browser` instead of installing another copy.
+
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+python tests/ui/preview_browser.py
+```
+
 ## Install your build
 
-Copy `dist/0100BC300CB48000-Spira-1.3.0.dsmod.zip` to your handheld and follow the [install steps](../README.md#build-and-install).
+This branch produces `dist/0100BC300CB48000-Spira-1.4.0-test.1.dsmod.zip`. It can send game inputs. Use an isolated test installation and copied saves for verification. The [install steps](../README.md#build-and-install) describe how to import the ZIP.

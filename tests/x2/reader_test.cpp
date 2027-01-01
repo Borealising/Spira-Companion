@@ -569,10 +569,12 @@ void live_battle() {
     m.release_during_read = true;
     assert(reader.sample(m.api, f) && f.mode != Mode::Battle);
     assert(f.party[0].hp == 402 && f.party[1].hp == 400 && f.party[2].hp == 401);
+    assert(f.commands_blocked);
     m.release_during_read = false;
     for (auto bad : {uint64_t(0), m.writable() - 8, m.encounter() + 1, m.end() - 8, uint64_t(UINT64_MAX)}) {
         m.owner(bad);
-        assert(reader.sample(m.api, f) && f.mode != Mode::Battle);
+        assert(reader.sample(m.api, f, true) && f.mode != Mode::Battle);
+        assert(f.commands_blocked == (bad != 0));
     }
 }
 

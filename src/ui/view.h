@@ -48,6 +48,7 @@ class View {
     void waiting(const Journal&,const Host*);
     void dialogue(const Journal&,const Host*);
     void loadout(const Journal&,const Host*);
+    void loadout_command(const Journal&,const Host*);
     void report(const Journal&,const Host*);
     void map(const Journal&,const Host*);
     void row_portrait(const Member&,int left,int bottom,int radius,const Host*);

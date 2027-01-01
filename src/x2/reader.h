@@ -326,11 +326,14 @@ inline bool party(const EdenDsmodHostApi& host, const Range& range, Address hp, 
     return true;
 }
 
-inline Address owner(const EdenDsmodHostApi& host, const Range& range, Address hp) {
+inline Address owner(const EdenDsmodHostApi& host, const Range& range, Address hp,
+                     bool* vacant = nullptr) {
+    if (vacant) *vacant = false;
     if (!range.contains(hp) || hp - range.first < kHealth + kOwnerBeforeState) return 0;
     uint8_t ptr[8];
     if (!range.read(host, hp - kHealth - kOwnerBeforeState, ptr, sizeof ptr)) return 0;
     const auto address = pointer(ptr);
+    if (vacant) *vacant = !address;
     if ((address & 7) || address < range.first || address >= range.end ||
         range.end - address < kActorMax + 2*kActorStride + 56) return 0;
     return address;
@@ -493,13 +496,19 @@ public:
         }
         const detail::Range module{nro_.begin(), nro_.end()};
         const auto hp = module.first + detail::kLiveHealth;
-        const auto base = detail::owner(host, module, hp);
+        bool vacant = false;
+        const auto base = detail::owner(host, module, hp, &vacant);
         detail::Lineup lineup;
         if (!detail::party(host, module, hp, out, &lineup, with_loadout, with_captures)) {
             progress_at_ = 0;
             captions_.reset();
             return false;
         }
+        // A zero owner and an invalid owner both leave the field
+        // vitals on screen. Only a confirmed empty slot can permit input.
+        // On the command path bracket inventory reads with this check.
+        if (vacant && with_loadout) detail::owner(host, module, hp, &vacant);
+        out.commands_blocked = !vacant;
         detail::battle(host, module, hp, base, lineup, out);
         captions_.sample(host, module, hp - detail::kHealth, lineup, base != 0, out);
         progress(host, module, hp, out);

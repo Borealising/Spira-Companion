@@ -1,4 +1,4 @@
-# Local portrait checks
+# Local portrait and menu art checks
 
 A party row asks for a single actor by game and name. Only the DSMod image
 worker loads that actor's face. Missing content, a mismatched directory entry
@@ -55,3 +55,24 @@ On a dual-screen Android handheld, the early X field row and both opening
 battle portraits were upright. The two visible X-2 opening party portraits
 also had their eyes above their mouths after the origin correction. Remaining
 roster and costume combinations still need live verification.
+
+## Inventory and controls
+
+The player’s X item table assigns an icon to each of its 112 item IDs, so
+sorting the bag preserves the artwork. X has seven [weapon and armor pairs](https://github.com/khasinski/final-fantasy-x-decomp/blob/feb2b4989b9ccd04b8f8478f1a3b35affce04255/src/game/menu/to/to_icon.c#L203-L225).
+X-2 reuses the corresponding X icons for 56 shared items. Its other 12
+items and accessories use Spira’s category drawings. X-2’s 19 dressphere
+emblems come from its own battle sheet.
+
+RetroWave64’s [X icon layout](https://github.com/RetroWave64/Final-Fantasy-X-X-2-HD-Remaster-Recomp/blob/f9ca36fe8fe712416022562893848806cefb19b6/android/app/src/main/java/com/ffxthor/game/GameArt.java#L147-L156)
+and [X-2 job layout](https://github.com/RetroWave64/Final-Fantasy-X-X-2-HD-Remaster-Recomp/blob/f9ca36fe8fe712416022562893848806cefb19b6/android/app/src/main/java/com/ffxthor/game/X2Screens.java#L473-L482)
+helped identify the grids. Spira reads the Switch textures through the
+host. Each game supplies its own face buttons and directional arrows.
+Spira draws L and R to keep the shoulder labels consistent with the handheld.
+
+The raw Switch sheets store BGRA bytes under the ARGB8 tag. The 408 × 272
+button sheet has 416 × 384 pixels of tiled storage. Synthetic tests check
+the row origin, color order, padding, wrong dimensions, malformed item rows
+and cache behavior. On hardware, check that the arrows point in their action’s
+direction, that a bag reorder keeps each icon with its item and that an
+unmounted archive still leaves readable controls.

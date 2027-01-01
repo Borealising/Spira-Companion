@@ -37,8 +37,18 @@ constexpr Source sources[] = {
      3165, 1024, 512},
     {true, 3873, "ffx-2_data/gamedata/ps3data/menu/menu_plate/tex/nvn/12288_19_0_0_256_256.dds.phyre",
      3173, 512, 512, Format::BC1},
+    {false, 2549, "ffx_data/gamedata/ps3data/menu_us/nvn/icon.dds.phyre",
+     3150, 1024, 512, Format::BGRA8},
+    {false, 2635, "ffx_data/gamedata/ps3data/menu/nvn/pad_icon.dds.phyre",
+     3150, 408, 272, Format::BGRA8},
+    {true, 3852, "ffx-2_data/gamedata/ps3data/menu/nvn/pad_icon.dds.phyre",
+     3150, 408, 272, Format::BGRA8},
 };
 unsigned payload(const Source& source) {
+    // Raw menu sheets use 64-byte columns and 128-row tile groups. In
+    // particular, a 408 x 272 button sheet occupies 416 x 384 pixels.
+    if (source.format == Format::BGRA8)
+        return ((source.width + 15) & ~15) * ((source.height + 127) & ~127) * 4;
     return source.width * source.height / (source.format == Format::BC1 ? 2 : 1);
 }
 
@@ -51,10 +61,16 @@ std::unique_ptr<Byte[]> load(const EdenDsmodHostApi& host, const Source& source)
     auto texture = archive.member(source.slot, source.path);
     const auto header = source.header;
     const auto* p = texture.bytes.get();
+    const bool raw = source.format == Format::BGRA8;
+    // The longer ARGB8 identifier moves the dimensions back one byte
+    // relative to the start of the tiled payload.
+    const auto dimensions = header - (raw ? 174 : 173);
+    const char* codec = raw ? "ARGB8" : source.format == Format::BC1 ? "DXT1" : "DXT5";
     if (!p || texture.size != header + payload(source) || std::memcmp(p, "RYHP", 4) ||
         le32(p + 80) != payload(source) ||
-        std::memcmp(p + header - 42, source.format == Format::BC1 ? "DXT1" : "DXT5", 4) ||
-        le32(p + header - 173) != unsigned(source.width) || le32(p + header - 169) != unsigned(source.height)) return {};
+        std::memcmp(p + dimensions + 131, codec, raw ? 5 : 4) ||
+        le32(p + dimensions) != unsigned(source.width) ||
+        le32(p + dimensions + 4) != unsigned(source.height)) return {};
     return std::move(texture.bytes);
 }
 
@@ -110,18 +126,40 @@ bool composite(Pixel& dst, Pixel src, int opacity) {
 
 void Menu::clear() { *this = Menu{}; }
 
-// Keep up to 4 MiB of compressed data. A mount that is
-// still opening may become available on the next redraw. Remember absent
+unsigned Menu::item_sprite(const EdenDsmodHostApi* host, unsigned row) {
+    if (!host || !host->read_romfs || row >= std::size(items)) return 0;
+    if (!tried_items) {
+        if (host->get_i64 && !host->get_i64(host->userdata, "__source:romfs", -1)) return 0;
+        tried_items = true;
+        Archive archive(*host, "data/FFX_Data.vbf");
+        auto table = archive.member(28721, "ffx_ps2/ffx/master/new_uspc/battle/kernel/item.bin");
+        constexpr unsigned header = 20, stride = 96, icon = 20;
+        const unsigned rows = std::size(items), bytes = stride * rows;
+        const auto* p = table.bytes.get();
+        if (!p || table.size <= header + bytes || table.size > header + bytes + 65536) return 0;
+        const unsigned first = le32(p + 8) & 0xffff;
+        if ((first != 0 && first != 0x2000) || (le32(p + 8) >> 16) != first + rows - 1 ||
+            le32(p + 12) != stride + (bytes << 16)) return 0;
+        for (unsigned i = 0; i < rows; ++i) {
+            const unsigned index = p[header + i * stride + icon];
+            if (index >= 22 && index <= 44) items[i] = std::uint8_t(index);
+        }
+    }
+    return items[row];
+}
+
+// Keep up to 4 MiB of tiled data. A mount that is still opening
+// may become available on the next redraw. Remember absent
 // or malformed members on mounted sources for the lifetime of the View.
-const Byte* Menu::compressed(const EdenDsmodHostApi& host, MenuSheet id) {
+const Byte* Menu::tiled(const EdenDsmodHostApi& host, MenuSheet id) {
     const auto& source = sources[unsigned(id)];
     for (const auto& sheet : sheets)
         if (sheet.id == id && sheet.bytes) return sheet.bytes.get() + source.header;
     if (host.get_i64 && host.get_i64(host.userdata,
         source.sequel ? "__source:aoc" : "__source:romfs", -1) == 0) return nullptr;
 
-    // The wide frame sheet occupies two consecutive 1 MiB slots. Store
-    // its owner first so rotation always evicts it before reusing either.
+    // Wide frames and the item sheet each occupy two 1 MiB slots. Store
+    // the owner first so rotation always evicts it before reusing either.
     const unsigned slots = (payload(source) + (1u << 20) - 1) >> 20;
     for (unsigned i = 0; i < slots; ++i)
         sheets[(next_sheet + i) % std::size(sheets)].bytes.reset();
@@ -165,7 +203,7 @@ bool Menu::draw(const EdenDsmodHostApi* host, MenuSheet id, Rect src, Pixel* rgb
     }
     // A scaled sprite remains usable after its source sheet has rotated out.
     const auto& source = sources[index];
-    const Surface image(cached ? nullptr : compressed(*host, id), payload(source),
+    const Surface image(cached ? nullptr : tiled(*host, id), payload(source),
                         source.width, source.height, source.format, 16);
     if (!cached && !image) return false;
     if (!cached && size <= budget / 2) {

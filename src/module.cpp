@@ -1,5 +1,6 @@
 #include "dsmod_module_extensions.h"
 #include "ui/motion.h"
+#include "ui/navigation.h"
 #include "atlas/memory.h"
 #include "atlas/field.h"
 #include "x/reader.h"
@@ -30,9 +31,12 @@ bool same_member(const Member& a,const Member& b) {
 bool visible_delta(const Journal& a,const Journal& b) {
     if((a.launcher()||a.launch.opening||b.launch.opening)&&a.launch.changed(b.launch))return true;
     if((a.launcher()||a.tab==Tab::Home)&&a.reduced_motion!=b.reduced_motion)return true;
+    if(!a.launcher()&&a.controller!=b.controller)return true;
     if(a.program!=b.program||a.tab!=b.tab||a.list!=b.list||a.x2!=b.x2||a.slot()!=b.slot()||a.offset()!=b.offset()||
        a.active()!=b.active()||a.frame.game!=b.frame.game)return true;
     if(a.goal().code()!=b.goal().code())return true;
+    if((a.tab==Tab::Loadout||a.profile.open())&&
+       a.frame.commands_blocked!=b.frame.commands_blocked)return true;
     if(a.collecting())return a.fiends!=b.fiends || a.frame.location!=b.frame.location ||
         a.frame.chapter!=b.frame.chapter || a.frame.progress_percent!=b.frame.progress_percent ||
         a.frame.arena!=b.frame.arena ||
@@ -88,6 +92,7 @@ struct State {
     Journal now, painted;
     View art;
     Motion motion;
+    MenuPad pad;
     uint64_t content=0;
     int phase=Motion::end;
     std::chrono::steady_clock::time_point entered{};
@@ -114,9 +119,9 @@ struct State {
             if(h.get_i64(h.userdata,goal_keys[i],-1)==value)stored_goal[i]=value;
             else dirty=true;
         }
-        // Controller focus is latched after the module tick. A focus change
-        // can also open the shared flag gate while the two guides are visible.
-        if(visits.publish(h,now.charts,dirty,now.launcher()))
+        // The manifest saves only on spira.atlas.sync. Focus transitions
+        // and user button requests never write progress.
+        if(visits.publish(h,now.charts,dirty))
             for(int i=0;i<2;i++)h.publish_i64(h.userdata,goal_keys[i]+6,now.goals[i].code());
     }
     atlas::Field field;
@@ -137,6 +142,18 @@ struct State {
     bool ready() const {return !moving&&!settle;}
     bool accept(const char* op,int64_t arg){
         if(!op||now.launch.opening||(!ready()&&std::strcmp(op,"tab")))return false;
+        auto& kit=now.loadout;
+        const bool command=!std::strcmp(op,"kit");
+        if(now.tab==Tab::Loadout&&kit.modal()&&!command)return false;
+        if(command){
+            if(now.tab!=Tab::Loadout||!ready()||arg<0||arg>MenuPad::last||
+               (arg!=2&&(stale||now.frame.commands_blocked||pad.cooling()))||
+               !(kit.available(now)&(1u<<arg)))return false;
+            if(arg>=MenuPad::first){
+                return kit.buttons_open()&&pad.request(int(arg));
+            }
+            pad.clear();
+        }
         if(!std::strcmp(op,"launch")){
             if(!now.launcher())return false;
             const auto x=uint64_t(arg)>>32,y=uint64_t(uint32_t(arg));
@@ -183,6 +200,12 @@ struct State {
         const bool name=now.name_open,hint=now.hint_open,list=now.list_open;
         const bool game=now.x2;
         if(!now.act(op,n,camera))return false;
+        if(command&&!kit.practice){
+            loadout::Request request;
+            // The game owns its menu and cursor. Opening the controller
+            // does not itself send any buttons or assume a result.
+            if(kit.take_request(now,request))kit.finish(false);
+        }
         // A second tap can undo a pin before the previous write is acknowledged.
         // Always compare against the host again, even when back at the old code.
         if(!std::strcmp(op,"goal")&&n==0)stored_goal[now.x2]=-1;
@@ -258,7 +281,9 @@ struct State {
             }
             field.sample(h,now.x2?yreader.program():xreader.program(),now.frame,now.scene,&layout);
         };
-        if(t-last<std::chrono::milliseconds(now.program==Game::Unknown?60:185)){position();return;}
+        // A manual request must see a fresh reading before dispatch, even
+        // if the periodic inventory sample isn't due until a later frame.
+        if(!pad.pending()&&t-last<std::chrono::milliseconds(now.program==Game::Unknown?60:185)){position();return;}
         const bool gap=stale||t-last>std::chrono::milliseconds(700);
         last=t;
         Frame f{};
@@ -287,7 +312,10 @@ struct State {
         }else if(missing<3&&++missing==3)now.set_program(Game::Unknown);
         if(ok&&f.count>0&&f.count<=10&&f.game!=Game::Unknown){
             stale=0;now.observe(f,gap);
+            if(!gap&&!f.commands_blocked&&pad.pending())pad.sampled();
         }else{
+            pad.clear();
+            now.loadout.cancel();
             now.frame.loadout={};
             if(stale<3&&++stale==3&&now.frame.game!=Game::Unknown)now.observe({});
         }
@@ -296,14 +324,25 @@ struct State {
     using Clock=std::chrono::steady_clock;
     void publish(const Host& h,Clock::time_point clock=Clock::now()) {
         const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(clock.time_since_epoch()).count();
+        const auto value=[&](const char* key){
+            return h.get_i64?h.get_i64(h.userdata,key,0):0;
+        };
+        const auto pad_focus=value("@flag:spira.pad");
+        now.controller=pad_focus==3;
+        const bool available=h.get_tick&&value("__aux_present")!=0;
+        const auto epoch=available&&now.tab==Tab::Loadout?value("__mailbox_epoch"):0;
+        const bool leave=pad.update(h.get_tick?h.get_tick(h.userdata):0,ms,available,now.controller,epoch);
+        auto& kit=now.loadout;
+        if(now.tab==Tab::Loadout){
+            kit.controls=available&&!kit.practice&&!stale&&!now.frame.commands_blocked;
+            if(leave&&kit.modal())kit.cancel();
+            kit.expire(ms);
+        }
         const auto game_fps=[&]{
             return h.get_f64?h.get_f64(h.userdata,"@perf.fps",-1):-1.;
         };
         if(now.launcher()){
-            const auto value=[&](const char* key){
-                return h.get_i64?h.get_i64(h.userdata,key,0):0;
-            };
-            auto focus=value("@flag:spira.pad");
+            auto focus=pad_focus;
             // Runtime 25 exposes the current contact on a pan_zoom target.
             // Its zoom is fixed at 1. A lift still triggers one normal tap.
             if(value("@view_touch_down:spira-launch")){
@@ -363,6 +402,7 @@ struct State {
             phase=next;tapped=Tab::Collection;
             const uint64_t id=++sequence;
             if(moving||id==1||(!now.launch.opening&&painted.launch.opening)||now.program!=painted.program||now.slot()!=painted.slot()||now.x2!=painted.x2||
+               (change&&now.tab==Tab::Loadout)||
                (now.tab==Tab::Dialogue&&now.book().revision!=painted.book().revision)||
                (now.tab==Tab::Map&&now.chart().revision!=painted.chart().revision)||
                (now.group()>=0&&now.automatic(now.group())!=painted.automatic(now.group()))){
@@ -376,7 +416,8 @@ struct State {
             std::snprintf(token,sizeof(token),"module:spira:%llu",static_cast<unsigned long long>(id));
         }
         if(settle&&delivered.load(std::memory_order_acquire)>=required)--settle;
-        const bool interactive=ready()&&!now.launch.opening;
+        const bool interactive=ready()&&!now.launch.opening&&!pad.releasing();
+        const bool modal=now.tab==Tab::Loadout&&kit.modal();
         auto d=h.userdata;
         h.begin_output(d);
         const bool prefetch=launch&&ready_frame>=required&&ready_frame&&ready_frame<sequence;
@@ -392,17 +433,28 @@ struct State {
                       now.profile.gate(now.frame,now.party_page):0);
         const bool profile=interactive&&now.tab==Tab::Party&&now.active()&&now.profile.detail(now.frame);
         h.publish_i64(d,"spira.profile",profile);
+        h.publish_i64(d,"spira.statusgear",interactive&&now.status_gear());
+        h.publish_i64(d,"spira.statusitems",interactive&&now.status_items());
         h.publish_i64(d,"spira.modes",profile&&now.profile.panel==PartyFocus::Panel::Modes);
         h.publish_i64(d,"spira.guidehome",interactive&&now.tab==Tab::Home&&!now.active());
         h.publish_i64(d,"spira.sequel",now.x2);
         h.publish_i64(d,"spira.hub",interactive&&now.tab==Tab::Home);
+        h.publish_i64(d,"spira.allies",interactive&&now.tab==Tab::Home?
+                      1+(now.active()?std::min(3,now.frame.count):0):0);
         h.publish_i64(d,"spira.launcher",interactive&&now.launcher());
-        h.publish_i64(d,"spira.navigation",!now.launcher()&&!now.launch.opening);
+        // If every control but the tabs disappears while artwork loads,
+        // the runtime moves the cursor to an unrelated tab on each press.
+        // With no candidates it remembers the source until the next paint.
+        h.publish_i64(d,"spira.navigation",interactive&&!now.launcher()&&!modal);
         h.publish_i64(d,"spira.opening",now.launch.opening);
-        h.publish_i64(d,"spira.switch_game",interactive&&now.can_switch_game());
+        h.publish_i64(d,"spira.switch_game",interactive&&!modal&&now.can_switch_game());
         h.publish_i64(d,"spira.waiting",interactive&&now.slot()==2);
         h.publish_i64(d,"spira.overview",interactive&&now.slot()==3);
         h.publish_i64(d,"spira.fiends",interactive&&now.collecting()?int(now.fiends.page):0);
+        const bool hunt=interactive&&now.collecting()&&!now.x2;
+        h.publish_i64(d,"spira.hunt_here",hunt&&Fiends::here(now.frame)>=0);
+        h.publish_i64(d,"spira.hunt_next",hunt&&now.frame.arena.known&&
+                      captures::reached(now.frame.arena,now.fiends.target)<captures::species_count);
         h.publish_i64(d,"spira.back",interactive&&now.group()>=0);
         publish_flags(h);
         const auto& chart=now.chart();
@@ -438,20 +490,53 @@ struct State {
                 h.publish_f64(d,"spira.cy",double(centre.y)/atlas::height);
             }
         }
-        const bool gear=interactive&&now.tab==Tab::Loadout;
+        const bool gear=interactive&&now.tab==Tab::Loadout&&!modal;
         h.publish_i64(d,"spira.loadout",gear);
-        h.publish_i64(d,"spira.outfit",gear&&now.loadout.section==1&&now.active()&&
-                      now.frame.loadout.gear_known);
+        const auto outfit=gear&&kit.section==1&&now.active()&&now.frame.loadout.gear_known?
+            kit.outfit(now):Outfit{};
+        const int alternatives=outfit.count-outfit.first_alternative(kit.slot);
+        const bool listing=outfit.size&&!kit.comparing;
+        const bool comparing=outfit.size&&kit.comparing;
+        h.publish_i64(d,"spira.outfit",listing);
+        h.publish_i64(d,"spira.faces",listing?outfit.size:0);
+        h.publish_i64(d,"spira.pieces",listing?outfit.visible():0);
+        h.publish_i64(d,"spira.compare",listing&&alternatives>0);
+        h.publish_i64(d,"spira.comparing",comparing);
+        h.publish_i64(d,"spira.alternatives",comparing&&alternatives>1);
+        // Ordered nav falls back to the nearest *old* position if the
+        // activated control disappears. While a modal repaints, retain
+        // only its Back anchor. Accept still rejects all taps until the
+        // new pixels arrive, and A cannot inherit a game input on entry.
+        const unsigned back=1u<<2;
+        const unsigned allowed=interactive&&!stale?
+            kit.available(now)&(now.frame.commands_blocked?back:~0u):
+            (modal&&now.controller&&!pad.releasing()?back:0);
+        static constexpr const char* buttons[]={
+            "spira.kit.0","spira.kit.1","spira.kit.2","spira.kit.3",
+            "spira.kit.4","spira.kit.5","spira.kit.6","spira.kit.7",
+            "spira.kit.8","spira.kit.9","spira.kit.10","spira.kit.11",
+            "spira.kit.12","spira.kit.13","spira.kit.14","spira.kit.15"};
+        for(int i=0;i<=MenuPad::last;i++)h.publish_i64(d,buttons[i],(allowed>>i)&1);
+        const bool armed=modal&&kit.buttons_open();
+        h.publish_i64(d,"spira.pulse",pad.consume(armed?allowed:0));
+        h.publish_i64(d,"spira.held",armed?pad.held():0);
         h.publish_i64(d,"spira.fight",gear&&now.loadout.can_switch(now));
+        h.publish_i64(d,"spira.currentfight",gear&&now.loadout.can_switch(now)&&
+                      now.reports[now.x2].current.count);
         h.publish_i64(d,"spira.older",gear&&now.loadout.can_recall(now,1));
         h.publish_i64(d,"spira.newer",gear&&now.loadout.can_recall(now,-1));
         h.publish_i64(d,"spira.gearrows",gear?now.loadout.rows(now):0);
-        h.publish_i64(d,"spira.paged",interactive&&now.pages()>1);
+        h.publish_i64(d,"spira.paged",interactive&&!modal&&now.pages()>1);
         h.publish_i64(d,"spira.history",interactive&&now.tab==Tab::Dialogue);
+        h.publish_i64(d,"spira.bookrows",interactive&&now.tab==Tab::Dialogue?
+                      now.book().last()-now.book().first():0);
         h.publish_i64(d,"spira.earlier",interactive&&now.tab==Tab::Dialogue && now.book().previous());
+        h.publish_i64(d,"spira.newlines",interactive&&now.tab==Tab::Dialogue&&now.book().older);
         h.publish_i64(d,"spira.later",interactive&&now.tab==Tab::Dialogue && !now.book().following());
         int g=now.group();
         h.publish_i64(d,"spira.guide",interactive&&g>=0);
+        const int next_note=interactive&&g>=0?now.next_missing():-1;
+        h.publish_i64(d,"spira.missing",next_note>=0&&next_note!=now.selected());
         for(int i=0;i<rows;i++){
             int at=now.offset()*rows+i;
             bool visible=interactive&&g>=0 && at<tracker::group(now.x2,g).size;
@@ -477,6 +562,8 @@ void configure(void* p,const EdenDsmodHostExtensions*) {
     if(p){
         auto& state=*static_cast<State*>(p);
         state.flags_page=-1;
+        state.pad={};
+        state.now.loadout.cancel();
         state.visits.attach();
         state.goals_loaded=false;
     }

@@ -56,7 +56,8 @@ void View::home(const Journal& j,const Host* host){
             c.hgrad(678,y+55,517,1,p.edge,p.mist,119,11);
         }
         row_portrait(m,508,y+176,87,host);
-        label(host,strong40,692,y+42,m.name?m.name:"Ally",j.x2?233:476,
+        const bool job=j.x2&&m.status&&job_icon(c,menu,host,m.status,906,y+29,42);
+        label(host,strong40,692,y+42,m.name?m.name:"Ally",!j.x2?476:job?187:233,
               !m.max_hp||m.hp?white:0xffada6);
         if(j.x2){
             if(m.status)label(host,strong32,1168,y+40,m.status,235,

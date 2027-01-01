@@ -1,7 +1,98 @@
 #include "art.h"
 #include "icons/backdrop.h"
+#include "icons/portraits.h"
+#include "loadout/labels.h"
+#include <iterator>
 
 namespace spira::ui {
+namespace {
+bool fits_canvas(int x,int y,int size){
+    return size>0&&size<=256&&x>=-size&&x<W+size&&y>=-size&&y<H+size;
+}
+
+// X places weapon/armor pairs and consumables in the same sheet.
+// Keep the margins between cells, with the final row ending before the
+// platform-specific controls. The icon number is independent of bag order.
+bool bag_sprite(Canvas& c,icons::Menu& menu,const EdenDsmodHostApi* host,
+                unsigned index,int x,int y,int size){
+    if(!index||index>44||!fits_canvas(x,y,size))return false;
+    const int w=(size*60+35)/71;
+    return menu.draw(host,icons::MenuSheet::XIcons,
+                     {60*int(index%17),71*int(index/17),60,71},c.pixels.data(),W,H,
+                     {x-w/2,y-size/2,w,size});
+}
+}
+
+void pad_icon(Canvas& c,icons::Menu& menu,const EdenDsmodHostApi* host,bool x2,
+              PadIcon button,int x,int y,int height){
+    if(!fits_canvas(x,y,height)||height<16||height>128||unsigned(button)>unsigned(PadIcon::Right))return;
+    const auto sheet=x2?icons::MenuSheet::X2Pad:icons::MenuSheet::XPad;
+    if(button>=PadIcon::Up){
+        // The high-contrast arrows occupy alternating cells in clockwise
+        // order, starting at the second cell in the third row.
+        constexpr int arrows[]={1,5,7,3};
+        const int column=arrows[int(button)-int(PadIcon::Up)];
+        if(menu.draw(host,sheet,{34*column,68,34,34},c.pixels.data(),W,H,
+                     {x-height/2,y-height/2,height,height}))return;
+        const float dx=button==PadIcon::Left?-1:button==PadIcon::Right?1:0;
+        const float dy=button==PadIcon::Up?-1:button==PadIcon::Down?1:0;
+        const float r=.36f*height;
+        for(int shadow:{2,0}){
+            const auto color=shadow?ink:white;
+            c.line(x-dx*r,y+shadow-dy*r,x+dx*r,y+shadow+dy*r,r*.46f,color);
+            for(int side:{-1,1})
+                c.line(x+dx*r,y+shadow+dy*r,x+dy*side*r*.78f,y+shadow+dx*side*r*.78f,r*.46f,color);
+        }
+        return;
+    }
+    // The first row reads X, A, B, Y. The remaining cells use another
+    // platform's shoulder labels, so draw L and R in the game's palette.
+    constexpr int slot[]={1,2,0,3};
+    if(unsigned(button)<std::size(slot)&&
+       menu.draw(host,sheet,{34*slot[int(button)],0,34,34},c.pixels.data(),W,H,
+                 {x-height/2,y-height/2,height,height}))return;
+    const auto p=Palette::for_game(x2);
+    const int r=height/2;
+    if(button==PadIcon::L||button==PadIcon::R){
+        const int half=height*7/10;
+        c.fill(x-half,y-r,2*half,height,p.edge);
+        c.grad(x-half+2,y-r+2,2*half-4,height-4,p.dusk,p.abyss);
+    }else{
+        c.disc(x,y+2,r,ink,170);
+        c.disc(x,y,r,p.abyss);
+        c.disc(x,y-r*.27f,r*.7f,p.mist,69,true);
+        c.ring(x,y,r-1,2,p.edge);
+    }
+    const auto& face=height>=59?strong46:height>=47?strong36:height>=39?strong29:strong23;
+    c.type(face,x,y+face.size*35/100,std::string(1,"ABXYLR"[int(button)]),white,Center);
+}
+bool item_icon(Canvas& c,icons::Menu& menu,const EdenDsmodHostApi* host,bool x2,
+               int id,int x,int y,int size){
+    if(!host||id<0x2000||id>=0x2000+(x2?68:112)||!fits_canvas(x,y,size))return false;
+    // X-2 does not have X's item atlas. Reuse a base-game icon only for
+    // the same item. After Remedy the two inventories use different IDs.
+    if(x2&&id>=0x2010){
+        const auto name=loadout::name(Game::X2,loadout::Item{uint16_t(id),1});
+        if(name.empty())return false;
+        for(id=0x2010;id<0x2070;++id)
+            if(loadout::name(Game::X,loadout::Item{uint16_t(id),1})==name)break;
+        if(id==0x2070)return false;
+    }
+    return bag_sprite(c,menu,host,menu.item_sprite(host,id-0x2000),x,y,size);
+}
+bool equipment_icon(Canvas& c,icons::Menu& menu,const EdenDsmodHostApi* host,bool x2,
+                    bool armor,const char* wearer,int x,int y,int size){
+    // Accessories do not use X's character-bound weapon and armor slots.
+    return !x2&&bag_sprite(c,menu,host,icons::equipment_sprite(wearer,armor),x,y,size);
+}
+bool job_icon(Canvas& c,icons::Menu& menu,const EdenDsmodHostApi* host,
+              const char* dressphere,int x,int y,int size){
+    const int i=int(icons::job_sprite(dressphere));
+    if(!i||!fits_canvas(x,y,size))return false;
+    return menu.draw(host,icons::MenuSheet::X2Battle1,{80*(i%9),544+80*(i/9),80,80},
+                     c.pixels.data(),W,H,{x-size/2,y-size/2,size,size});
+}
+
 void formation_strip(Canvas& c,int x,int y,int w,int h,int seam,int slope,bool reserve) {
     if(w<56||h<4)return;
     const int right=x+w;

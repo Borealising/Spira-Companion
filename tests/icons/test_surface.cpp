@@ -44,4 +44,14 @@ int main() {
     assert(t.pixel(0, 8) == 6 && t.pixel(16, 0) == 7 && t.pixel(0, 16) == 8);
     assert(t.pixel(31, 31) == 0xff000000);
     assert(!Surface(rgba.data(), 4095, 32, 32, Format::RGBA8, 2));
+
+    // Phyre's raw ARGB8 menu texture is little-endian BGRA. Preserve
+    // the alpha byte and green channel while swapping red and blue.
+    rgba[33] = 4; rgba[34] = 5; rgba[35] = 6;
+    Surface raw(rgba.data(), rgba.size(), 32, 32, Format::BGRA8, 2);
+    assert(raw && raw.pixel(4, 0) == 0x06030405 && raw.pixel(0, 16) == 0x00080000);
+    assert(!Surface(rgba.data(), 4095, 32, 32, Format::BGRA8, 2));
+    Surface plain(rgba.data() + 32, 4, 1, 1, Format::BGRA8, 0);
+    assert(plain && plain.pixel(0, 0) == 0x06030405 && !plain.pixel(1, 0));
+    assert(!Surface(rgba.data(), 4, 1, 1, Format(99), 0));
 }

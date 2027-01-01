@@ -253,6 +253,149 @@ def exercise(preview, scene):
     assert preview.zoom == 1
 
 
+def check_controls(preview):
+    """Drive only published widgets. Never call a native command by name."""
+    lib = preview.lib
+    value, stage = lib.practice_value, lib.practice_panel
+    browse, target, review, guide, done = 0, 1, 2, 6, 7
+    use, confirm, back = (1053, 870), (180, 870), (1070, 870)
+
+    def enter(*command):
+        preview.frame(list(command), pack=True)
+
+    def tap(x, y):
+        enter(2, x, y)
+
+    def selected(key, expected):
+        enter(6, key)
+        focused = preview.focus and preview.focus['on_tap']
+        assert focused == expected, (key, expected, focused, stage())
+        assert not preview.focus or preview.focus in preview.candidates()
+
+    def accept():
+        assert stage() == review
+        tap(*confirm)
+        assert stage() == done and value(0, 0) == 4
+        tap(*back)
+        assert stage() == browse
+
+    for scene in (11, 12):
+        sequel = scene == 12
+        # Arrow navigation wraps. A held confirm cannot inherit the Use
+        # button when a modal opens. Every review defaults to Back.
+        enter(1, scene)
+        assert stage() == browse and value(3, 0x2000) == 32
+        hp = value(1, 0)
+        selected(3, 'tab.5')
+        selected(-1, 'kit.0')
+        selected(2, 'kit.2')
+        assert stage() == target and not preview.bind('spira.kit.5')  # KO
+        selected(1, 'kit.3')
+        selected(2, 'kit.2')
+        assert stage() == review and value(1, 0) == hp
+        selected(1, 'kit.1')
+        selected(2, 'kit.2')
+        assert stage() == done and value(1, 0) == (739 if sequel else 520)
+        assert value(3, 0x2000) == 31
+        selected(2, 'kit.0')
+        selected(0, None)
+
+        # Shortcuts retain the chosen ally and gear slot. A fallen member
+        # prompts Phoenix Down, and spending the final copy removes its row.
+        enter(4)
+        tap(650, 700)
+        assert preview.bind('spira.statusitems') and preview.bind('spira.statusgear')
+        tap(800, 432)
+        assert stage() == browse and not value(1, 2) and value(3, 0x2006) == 1
+        tap(*use)
+        assert stage() == target and preview.bind('spira.kit.5') and not preview.bind('spira.kit.3')
+        tap(700, 335)  # invalid ally
+        assert stage() == target
+        tap(700, 706)
+        tap(*back)
+        assert stage() == target and not value(1, 2)
+        tap(700, 706)
+        accept()
+        assert value(1, 2) > 0 and not value(3, 0x2006)
+        enter(4)
+        tap(650, 525)
+        tap(920, 770)
+        assert stage() == browse and preview.bind('spira.outfit')
+        previous = value(4, 3)
+        tap(708, 591)
+        tap(*use)
+        accept()
+        assert previous and value(4, 3) == (0x9006 if sequel else 0x507b)
+        assert value(4, 2) == (0x9002 if sequel else 0x5045)
+        if sequel:
+            assert value(5, 0x9006) == 2 and value(5, previous) == 1
+            tap(*use)
+            accept()
+            assert not value(4, 3) and value(5, 0x9006) == 3
+        else:
+            # Weapons stay equipped until a replacement is selected.
+            assert not preview.bind('spira.kit.0')
+            tap(137, 545)
+            tap(705, 590)
+            tap(*use)
+            accept()
+            assert value(4, 2) == 0x5046
+            # Lulu has full HP but a depleted MP gauge. Choose a reserve.
+            tap(176, 199)
+            tap(300, 647)
+            tap(*use)
+            tap(350, 735)
+            assert preview.bind('spira.kit.3') and not preview.bind('spira.kit.4')
+            tap(701, 330)
+            accept()
+            assert value(2, 3) == 95 and value(3, 0x2004) == 19
+
+        # A different sample game/session or Home must discard the review.
+        enter(1, scene)
+        tap(*use)
+        tap(610, 317)
+        enter(4)
+        assert stage() == -1 and preview.bind('spira.hub') and value(3, 0x2000) == 32
+        for source in ((4, 6) if sequel else (1, 3)):
+            enter(1, source)
+            tap(922, 1016)
+            assert stage() == browse and not preview.bind('spira.kit.0')
+            tap(*use)
+            assert stage() == browse
+
+        # Rehearse the actual guide path. No button, including virtual A,
+        # may claim a result. A separate game sample must verify success.
+        enter(1, scene + 2)
+        tap(*use)
+        tap(610, 316)
+        tap(*confirm)
+        assert stage() == guide and not lib.practice_count()
+        enter(7, 1)
+        assert stage() == guide
+        keys = [(326, 330), (324, 682), (150, 522), (490, 515),
+                (1075, 521), (910, 680), (900, 336), (735, 511)]
+        for i, point in enumerate(keys):
+            tap(*point)
+            assert (lib.practice_press(), lib.practice_count()) == (8 + i, i + 1)
+            assert stage() == guide and value(3, 0x2000) == 32 and value(1, 0) == hp
+        enter(7, 1)
+        assert stage() == done and value(3, 0x2000) == 31
+        enter(7, 1)
+        assert value(3, 0x2000) == 31  # no replay
+        tap(*back)
+        selected(3, 'tab.5')
+        selected(-1, 'kit.0')
+        selected(2, 'kit.2')
+        selected(1, 'kit.3' if sequel else 'kit.4')
+        selected(2, 'kit.2')
+        selected(1, 'kit.1')
+        selected(2, 'kit.2')
+        assert stage() == guide and not lib.practice_count()
+        selected(0, None)
+        assert stage() == browse and not preview.bind('spira.kit.12')
+    enter(1, 0)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--peanuts', type=Path, default=ROOT.parent / 'peanuts-native')
@@ -262,7 +405,8 @@ if __name__ == '__main__':
         preview = Preview(build(Path(tmp), peanuts))
         check_launch(preview)
         check_collections(preview)
+        check_controls(preview)
         for field in (2, 5):
             exercise(preview, field)
-    print('Both games passed launch, tabs, motion, Home, Journal, reports, gear and map prompts. '
+    print('Both games passed launch, tabs, motion, Home, Journal, reports, inventory, gear, controller and map prompts. '
           'X passed Growth, Modes and Monster Arena. X-2 passed Creature Creator.')

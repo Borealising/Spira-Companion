@@ -22,6 +22,7 @@
 !/tools/*.py
 !/tools/*.cpp
 !/tools/profile_sample.h
+!/tools/practice.h
 !/fonts/
 !/fonts/*/
 !/fonts/*/OFL.txt
@@ -53,6 +54,8 @@ __pycache__/
 !/docs/1.2.0.md
 !/docs/1.2.1.md
 !/docs/1.3.0.md
+!/docs/1.4.0.md
+!/docs/controller.md
 !/docs/screenshots/
 !/docs/screenshots/thor-party.png
 !/docs/screenshots/thor-x2.png
